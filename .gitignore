@@ -1,0 +1,26 @@
+# Secrets (CurseForge API key etc.) - never commit
+.env
+.env.*
+!.env.example
+
+# Local toolchains, caches, temp (kept on E: per machine rules)
+.toolchain/
+.tmp/
+.pnpm-store/
+.npm-cache/
+
+# Build output
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+
+# Local planning notes (machine-specific, not published)
+PLAN.md
+docs/appid-review-draft.md
