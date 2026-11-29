@@ -16,8 +16,13 @@ pub fn supported(mc: &str, loader: &str) -> bool {
     (loader == "fabric" || loader == "quilt") && SUPPORTED_MC.contains(&mc)
 }
 
-pub async fn ensure(app: &AppHandle, http: &Client, profile_dir: &Path, mc: &str, loader: &str, enabled: bool) -> AppResult<()> {
+pub async fn ensure(app: &AppHandle, http: &Client, profile_dir: &Path, mc: &str, loader: &str, enabled: bool, mode: &str) -> AppResult<()> {
     let target = profile_dir.join("mods").join(FILE);
+    // Tell the mod which performance mode is active (Normal-only modules are locked in Light).
+    let cfg = profile_dir.join("config");
+    if std::fs::create_dir_all(&cfg).is_ok() {
+        let _ = std::fs::write(cfg.join("viento-hud-launcher.json"), format!("{{\"mode\":\"{mode}\"}}\n"));
+    }
     if !(enabled && supported(mc, loader)) {
         for p in [target.clone(), target.with_extension("jar.disabled")] {
             if p.is_file() {

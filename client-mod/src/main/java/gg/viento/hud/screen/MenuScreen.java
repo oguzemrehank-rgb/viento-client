@@ -9,16 +9,20 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 
-/** Module menu (Right Shift): a grid of cards with on/off buttons and category tabs, Viento colors. */
+/**
+ * Module menu (Right Shift): a scrollable grid of cards with on/off buttons and category tabs.
+ * Normal-only modules are tagged; in Light mode they are locked.
+ */
 public class MenuScreen extends Screen {
     private static final String[] TABS = {"all", "hud", "pvp", "util"};
     private static final int CARD_W = 118;
     private static final int CARD_H = 74;
     private static final int GAP = 8;
-    private static final int COLS = 4;
+    private static final int TOP = 70;
 
     private final Screen parent;
     private String tab = "all";
+    private int scroll;
 
     public MenuScreen(Screen parent) {
         super(Text.translatable("viento-hud.menu.title"));
@@ -29,26 +33,45 @@ public class MenuScreen extends Screen {
         return Modules.ALL.stream().filter(m -> tab.equals("all") || m.category.equals(tab)).collect(Collectors.toList());
     }
 
-    private int gridLeft() {
-        return (width - (COLS * CARD_W + (COLS - 1) * GAP)) / 2;
+    private int cols() {
+        return Math.max(2, Math.min(5, (width - 40 + GAP) / (CARD_W + GAP)));
     }
 
-    private int gridTop() {
-        return 70;
+    private int panelW() {
+        return cols() * CARD_W + (cols() - 1) * GAP;
+    }
+
+    private int left() {
+        return (width - panelW()) / 2;
+    }
+
+    private int bottom() {
+        return height - 34;
+    }
+
+    private int maxScroll() {
+        int rows = (visible().size() + cols() - 1) / cols();
+        int content = rows * (CARD_H + GAP);
+        return Math.max(0, content - (bottom() - TOP));
+    }
+
+    private boolean locked(HudModule m) {
+        return m.normalOnly && Modules.lightMode;
     }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
-        int left = gridLeft();
-        int panelW = COLS * CARD_W + (COLS - 1) * GAP;
+        int left = left();
+        int panelW = panelW();
+        scroll = Math.max(0, Math.min(scroll, maxScroll()));
 
-        // header
         ctx.fill(left - 10, 18, left + panelW + 10, height - 12, 0xE00A0E13);
         ctx.drawText(textRenderer, Text.literal("Viento").styled(s -> s.withBold(true)), left, 28, HudModule.ACCENT, false);
         ctx.drawText(textRenderer, Text.translatable("viento-hud.menu.title"), left + 44, 28, HudModule.TEXT, false);
+        Text mode = Text.translatable(Modules.lightMode ? "viento-hud.mode.light" : "viento-hud.mode.normal");
+        ctx.drawText(textRenderer, mode, left + 44 + textRenderer.getWidth(Text.translatable("viento-hud.menu.title")) + 10, 28, HudModule.MUTED, false);
 
-        // edit HUD button (top right)
         Text edit = Text.translatable("viento-hud.menu.edit");
         int ew = textRenderer.getWidth(edit) + 16;
         int ex = left + panelW - ew;
@@ -56,7 +79,6 @@ public class MenuScreen extends Screen {
         ctx.fill(ex, 24, ex + ew, 40, eh ? 0xFF2A9BB8 : 0xFF3EC5E8);
         ctx.drawText(textRenderer, edit, ex + 8, 28, 0xFF04202A, false);
 
-        // tabs
         int tx = left;
         for (String t : TABS) {
             Text label = Text.translatable("viento-hud.tab." + t);
@@ -67,34 +89,52 @@ public class MenuScreen extends Screen {
             tx += tw + 6;
         }
 
-        // cards
+        ctx.enableScissor(left - 2, TOP, left + panelW + 2, bottom());
         List<HudModule> list = visible();
+        int cols = cols();
         for (int i = 0; i < list.size(); i++) {
             HudModule m = list.get(i);
-            int cx = left + (i % COLS) * (CARD_W + GAP);
-            int cy = gridTop() + (i / COLS) * (CARD_H + GAP);
-            boolean hover = mouseX >= cx && mouseX < cx + CARD_W && mouseY >= cy && mouseY < cy + CARD_H;
+            int cx = left + (i % cols) * (CARD_W + GAP);
+            int cy = TOP + (i / cols) * (CARD_H + GAP) - scroll;
+            if (cy + CARD_H < TOP || cy > bottom()) continue;
+            boolean lock = locked(m);
+            boolean on = m.enabled && !lock;
+            boolean hover = !lock && mouseX >= cx && mouseX < cx + CARD_W && mouseY >= cy && mouseY < cy + CARD_H && mouseY < bottom();
             ctx.fill(cx, cy, cx + CARD_W, cy + CARD_H, hover ? 0xFF18202B : 0xFF11171F);
-            ctx.drawText(textRenderer, m.name(), cx + 8, cy + 7, m.enabled ? HudModule.TEXT : HudModule.MUTED, false);
+            ctx.drawText(textRenderer, m.name(), cx + 8, cy + 7, on ? HudModule.TEXT : HudModule.MUTED, false);
             String icon = m.icon();
-            ctx.drawText(textRenderer, icon, cx + (CARD_W - textRenderer.getWidth(icon)) / 2, cy + 26, m.enabled ? HudModule.ACCENT : HudModule.MUTED, true);
-            if (m.impact() > 0) {
-                ctx.drawText(textRenderer, "!", cx + CARD_W - 10, cy + 7, 0xFFF5B546, false);
+            ctx.drawText(textRenderer, icon, cx + (CARD_W - textRenderer.getWidth(icon)) / 2, cy + 26, on ? HudModule.ACCENT : HudModule.MUTED, true);
+            if (m.normalOnly) {
+                Text tag = Text.translatable("viento-hud.tag.normal");
+                ctx.drawText(textRenderer, tag, cx + CARD_W - textRenderer.getWidth(tag) - 6, cy + 7, 0xFF7C8CFF, false);
             }
-            // on/off button
             int by = cy + CARD_H - 22;
-            ctx.fill(cx + 8, by, cx + CARD_W - 8, by + 16, m.enabled ? 0xFF2E7D4F : 0xFF222C38);
-            Text st = Text.translatable(m.enabled ? "viento-hud.on" : "viento-hud.off");
-            ctx.drawText(textRenderer, st, cx + (CARD_W - textRenderer.getWidth(st)) / 2, by + 4, m.enabled ? 0xFFB9F5CF : HudModule.MUTED, false);
+            ctx.fill(cx + 8, by, cx + CARD_W - 8, by + 16, lock ? 0xFF161C24 : on ? 0xFF2E7D4F : 0xFF222C38);
+            Text st = Text.translatable(lock ? "viento-hud.locked" : on ? "viento-hud.on" : "viento-hud.off");
+            ctx.drawText(textRenderer, st, cx + (CARD_W - textRenderer.getWidth(st)) / 2, by + 4, on ? 0xFFB9F5CF : HudModule.MUTED, false);
+        }
+        ctx.disableScissor();
+
+        if (maxScroll() > 0) {
+            int trackH = bottom() - TOP;
+            int barH = Math.max(20, trackH * trackH / (trackH + maxScroll()));
+            int barY = TOP + (trackH - barH) * scroll / maxScroll();
+            ctx.fill(left + panelW + 4, barY, left + panelW + 7, barY + barH, 0x803EC5E8);
         }
 
-        ctx.drawText(textRenderer, Text.translatable("viento-hud.menu.hint"), left, height - 26, HudModule.MUTED, false);
+        ctx.drawText(textRenderer, Text.translatable(Modules.lightMode ? "viento-hud.menu.hint.light" : "viento-hud.menu.hint"), left, height - 26, HudModule.MUTED, false);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        scroll = Math.max(0, Math.min(maxScroll(), scroll - (int) (vertical * 24)));
+        return true;
     }
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        int left = gridLeft();
-        int panelW = COLS * CARD_W + (COLS - 1) * GAP;
+        int left = left();
+        int panelW = panelW();
 
         Text edit = Text.translatable("viento-hud.menu.edit");
         int ew = textRenderer.getWidth(edit) + 16;
@@ -109,20 +149,25 @@ public class MenuScreen extends Screen {
             int tw = textRenderer.getWidth(Text.translatable("viento-hud.tab." + t)) + 18;
             if (mx >= tx && mx < tx + tw && my >= 46 && my < 62) {
                 tab = t;
+                scroll = 0;
                 return true;
             }
             tx += tw + 6;
         }
 
-        List<HudModule> list = visible();
-        for (int i = 0; i < list.size(); i++) {
-            int cx = left + (i % COLS) * (CARD_W + GAP);
-            int cy = gridTop() + (i / COLS) * (CARD_H + GAP);
-            if (mx >= cx && mx < cx + CARD_W && my >= cy && my < cy + CARD_H) {
-                HudModule m = list.get(i);
-                m.enabled = !m.enabled;
-                Config.save();
-                return true;
+        if (my >= TOP && my < bottom()) {
+            List<HudModule> list = visible();
+            int cols = cols();
+            for (int i = 0; i < list.size(); i++) {
+                int cx = left + (i % cols) * (CARD_W + GAP);
+                int cy = TOP + (i / cols) * (CARD_H + GAP) - scroll;
+                if (mx >= cx && mx < cx + CARD_W && my >= cy && my < cy + CARD_H) {
+                    HudModule m = list.get(i);
+                    if (locked(m)) return true;
+                    m.enabled = !m.enabled;
+                    Config.save();
+                    return true;
+                }
             }
         }
         return super.mouseClicked(mx, my, button);

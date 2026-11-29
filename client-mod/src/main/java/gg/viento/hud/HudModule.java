@@ -16,6 +16,8 @@ public abstract class HudModule {
     /** "hud", "pvp" or "util" (menu filter tabs). */
     public final String category;
     public boolean enabled;
+    /** Only available when the launcher runs in Normal performance mode. */
+    public boolean normalOnly;
     public int x;
     public int y;
     /** Size of the last rendered box (used by the editor for dragging). */
@@ -28,6 +30,17 @@ public abstract class HudModule {
         this.enabled = enabled;
         this.x = x;
         this.y = y;
+    }
+
+    /** Marks the module as Normal-mode only (builder style, used in Modules). */
+    public HudModule normal() {
+        this.normalOnly = true;
+        return this;
+    }
+
+    /** Enabled by the player and allowed in the current performance mode. */
+    public boolean active() {
+        return enabled && !(normalOnly && Modules.lightMode);
     }
 
     public Text name() {

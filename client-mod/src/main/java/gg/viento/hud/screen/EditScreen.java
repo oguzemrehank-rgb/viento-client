@@ -23,7 +23,7 @@ public class EditScreen extends Screen {
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, width, height, 0x60000000);
         for (HudModule m : Modules.ALL) {
-            if (!m.enabled || !m.hasHud()) continue;
+            if (!m.active() || !m.hasHud()) continue;
             m.render(ctx, client);
             int color = m == dragging ? HudModule.ACCENT : 0x803EC5E8;
             int x2 = m.x + Math.max(m.w, 10);
@@ -41,7 +41,7 @@ public class EditScreen extends Screen {
     public boolean mouseClicked(double mx, double my, int button) {
         for (int i = Modules.ALL.size() - 1; i >= 0; i--) {
             HudModule m = Modules.ALL.get(i);
-            if (!m.enabled || !m.hasHud()) continue;
+            if (!m.active() || !m.hasHud()) continue;
             if (mx >= m.x && mx < m.x + Math.max(m.w, 10) && my >= m.y && my < m.y + Math.max(m.h, 10)) {
                 dragging = m;
                 offX = (int) mx - m.x;

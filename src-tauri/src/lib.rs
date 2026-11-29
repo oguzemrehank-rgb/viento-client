@@ -577,7 +577,7 @@ async fn apply_perf_to_profile(app: &tauri::AppHandle, state: &AppState, p: &pro
     };
     let dir = state.profiles().await.dir(&p.id);
     perf::apply(app, &state.http, &dir, &p.mc_version, &p.loader, &mode).await?;
-    hud::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, hud_on).await
+    hud::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, hud_on, &mode).await
 }
 
 #[tauri::command]

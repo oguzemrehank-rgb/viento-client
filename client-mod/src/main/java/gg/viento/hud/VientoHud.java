@@ -1,13 +1,16 @@
 package gg.viento.hud;
 
+import gg.viento.hud.screen.EditScreen;
 import gg.viento.hud.screen.MenuScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.util.ActionResult;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +23,7 @@ public final class VientoHud implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        Config.loadLauncherMode();
         Config.load();
 
         menuKey = KeyBindingHelper.registerKeyBinding(
@@ -31,21 +35,31 @@ public final class VientoHud implements ClientModInitializer {
             while (menuKey.wasPressed()) {
                 mc.setScreen(new MenuScreen(mc.currentScreen));
             }
-            Modules.ZOOM.active = Modules.ZOOM.enabled && zoomKey.isPressed() && mc.currentScreen == null;
+            Modules.ZOOM.held = Modules.ZOOM.active() && zoomKey.isPressed() && mc.currentScreen == null;
+            Modules.FULLBRIGHT.sync(mc);
             for (HudModule m : Modules.ALL) {
-                if (m.enabled) m.tick(mc);
+                if (m.active()) m.tick(mc);
             }
+        });
+
+        // Client-side attack hook: only reads the hit for Combo / Reach displays.
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+            if (world.isClient()) {
+                if (Modules.COMBO.active()) Modules.COMBO.onHit();
+                if (Modules.REACH.active()) Modules.REACH.onHit(player, entity);
+            }
+            return ActionResult.PASS;
         });
 
         HudRenderCallback.EVENT.register((ctx, tickCounter) -> {
             MinecraftClient mc = MinecraftClient.getInstance();
             if (mc.options.hudHidden || mc.getDebugHud().shouldShowDebugHud() || mc.player == null) return;
-            if (mc.currentScreen instanceof gg.viento.hud.screen.EditScreen) return; // the editor draws them itself
+            if (mc.currentScreen instanceof EditScreen) return; // the editor draws them itself
             for (HudModule m : Modules.ALL) {
-                if (m.enabled && m.hasHud()) m.render(ctx, mc);
+                if (m.active() && m.hasHud()) m.render(ctx, mc);
             }
         });
 
-        LOG.info("Viento HUD loaded ({} modules)", Modules.ALL.size());
+        LOG.info("Viento HUD loaded ({} modules, {} mode)", Modules.ALL.size(), Modules.lightMode ? "light" : "normal");
     }
 }

@@ -20,6 +20,18 @@ public final class Config {
         return FabricLoader.getInstance().getConfigDir().resolve("viento-hud.json");
     }
 
+    /** The launcher writes {"mode":"light"|"normal"} to config/viento-hud-launcher.json. */
+    public static void loadLauncherMode() {
+        try {
+            Path p = FabricLoader.getInstance().getConfigDir().resolve("viento-hud-launcher.json");
+            if (!Files.exists(p)) return;
+            JsonObject o = GSON.fromJson(Files.readString(p, StandardCharsets.UTF_8), JsonObject.class);
+            Modules.lightMode = o.has("mode") && "light".equals(o.get("mode").getAsString());
+        } catch (Exception e) {
+            VientoHud.LOG.warn("Could not read viento-hud-launcher.json", e);
+        }
+    }
+
     public static void load() {
         try {
             if (!Files.exists(file())) return;

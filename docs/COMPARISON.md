@@ -16,7 +16,8 @@ Legend: ✅ yes · ⏳ coded, waiting for an outside approval/key · 🔜 planne
 | Modpacks .mrpack import/export | ✅ | ❌ | ❌ | ✅ | ✅ | partly |
 | Automatic Java download | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Light / Normal performance mode (reversible) | ✅ | FPS boost | FPS boost | ❌ | ❌ | ❌ |
-| In-game HUD modules (FPS, CPS, keystrokes, coords, armor, effects, speed, ping, clock, zoom, toggle sprint) | ✅ own Fabric mod | ✅ | ✅ | ❌ | ❌ | ❌ |
+| In-game HUD modules (27: FPS, CPS, keystrokes, coords, direction, armor, effects, ping, memory, server IP, combo, reach, speed, clock, day, items, light level, saturation, session, packs, zoom, toggle sprint, fullbright, hide boss bar/scoreboard, crosshair, chat time) | ✅ own Fabric mod (1.21.4 only) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| HUD modules split by performance mode (Light / Normal) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Drag-and-drop HUD editor | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
 | Game log + crash report summary | ✅ | partly | partly | ✅ | ✅ | partly |
 | Download speed limit | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
