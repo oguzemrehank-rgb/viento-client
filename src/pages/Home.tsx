@@ -6,6 +6,7 @@ import { useGame } from "../lib/game";
 import { formatDate, loaderLabel, useProfiles } from "../lib/profiles";
 import { SkinHead } from "../components/SkinHead";
 import { ProfileDialog } from "../components/ProfileDialog";
+import { GameLog } from "../components/GameLog";
 
 export function HomePage({ onAccounts }: { onAccounts: () => void }) {
   const { active } = useAccounts();
@@ -126,6 +127,7 @@ export function HomePage({ onAccounts }: { onAccounts: () => void }) {
           )}
           {game.installedOk && <p className="text-xs text-good">{tr.home.installed}</p>}
           {game.lastExit !== null && <p className="text-xs text-muted">{tr.home.exited.replace("{code}", String(game.lastExit))}</p>}
+          <GameLog />
           {active ? (
             <div className="flex items-center gap-2 text-xs text-muted">
               <SkinHead url={active.skin_url} name={active.name} size={20} />

@@ -431,6 +431,62 @@ async fn update_content(
     modrinth::update_file(&app, &state.http, &base, &kind, &file_name, &version_id).await
 }
 
+// ------------------------------------------------------------ crash reports
+
+#[derive(serde::Serialize)]
+struct CrashReport {
+    file_name: String,
+    path: String,
+    modified: u64,
+    /// "Description: ..." line and the first lines of the stack trace.
+    summary: String,
+}
+
+/// Newest crash report of a profile, if any was written after `since` (unix secs).
+#[tauri::command]
+async fn latest_crash_report(state: State<'_, AppState>, profile_id: String, since: u64) -> AppResult<Option<CrashReport>> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    let Ok(rd) = std::fs::read_dir(dir.join("crash-reports")) else { return Ok(None) };
+    let newest = rd
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let m = e.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+            Some((m, e.path()))
+        })
+        .filter(|(m, _)| *m + 5 >= since)
+        .max_by_key(|(m, _)| *m);
+    let Some((modified, path)) = newest else { return Ok(None) };
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut summary = vec![];
+    let mut lines = text.lines();
+    while let Some(l) = lines.next() {
+        if l.starts_with("Description:") {
+            summary.push(l.to_string());
+            lines.next(); // blank line
+            summary.extend(lines.by_ref().take(8).map(String::from));
+            break;
+        }
+    }
+    Ok(Some(CrashReport {
+        file_name: path.file_name().unwrap().to_string_lossy().into_owned(),
+        path: path.to_string_lossy().into_owned(),
+        modified,
+        summary: summary.join("\n"),
+    }))
+}
+
+#[tauri::command]
+async fn open_path(app: tauri::AppHandle, state: State<'_, AppState>, path: String) -> AppResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    // Only paths inside the data folder.
+    let root = state.layout().await.root;
+    let p = std::path::PathBuf::from(&path);
+    if !p.starts_with(&root) || path.contains("..") {
+        return Err(AppError::Other("path outside the data folder".into()));
+    }
+    app.opener().open_path(path, None::<&str>).map_err(|e| AppError::Other(e.to_string()))
+}
+
 // ------------------------------------------------------------ modpacks
 
 #[tauri::command]
@@ -759,6 +815,8 @@ pub fn run() {
             set_content_enabled,
             remove_content,
             update_content,
+            latest_crash_report,
+            open_path,
             mr_search_modpacks,
             mr_install_modpack,
             import_mrpack,

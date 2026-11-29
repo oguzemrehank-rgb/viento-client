@@ -323,6 +323,20 @@ export function ModsPage() {
             </div>
           </div>
 
+          {kind === "mod" && source === "modrinth" && query === "" && (
+            <div className="mt-3 flex items-center gap-2 flex-wrap text-xs">
+              <span className="text-muted">{tr.mods.suggested}:</span>
+              {["Simple Voice Chat", "Sodium", "Iris Shaders", "Mod Menu", "Xaero's Minimap", "Lithium"].map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setQuery(s)}
+                  className="h-7 px-3 rounded-full bg-panel border border-line text-muted hover:text-text hover:border-accent/50"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
           {source === "curseforge" && !cfReady && <p className="mt-3 text-xs text-warn">{tr.mods.curseforgePending}</p>}
           {manual.length > 0 && (
             <div className="mt-3 rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs text-warn space-y-1">

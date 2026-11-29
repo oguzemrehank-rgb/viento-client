@@ -29,6 +29,8 @@ export const tr = {
       done: "Tamamlandı",
     } as Record<string, string>,
     log: "Oyun günlüğü",
+    crashed: "Oyun çöktü. Çökme raporunun özeti:",
+    openCrash: "Çökme raporunu aç",
   },
   profiles: {
     title: "Profiller",
@@ -83,6 +85,7 @@ export const tr = {
     kindResource: "Kaynak paketleri",
     kindShader: "Shader",
     kindDatapack: "Datapack",
+    suggested: "Önerilenler",
     kindModpack: "Modpack",
     world: "Dünya",
     noWorlds: "Bu profilde dünya yok",
