@@ -180,6 +180,20 @@ export const tr = {
       "RESMİ BİR MINECRAFT ÜRÜNÜ DEĞİLDİR. MOJANG VEYA MICROSOFT TARAFINDAN ONAYLANMAMIŞTIR VE MOJANG VEYA MICROSOFT İLE İLİŞKİLİ DEĞİLDİR.",
     telemetry: "Viento hiçbir telemetri veya kullanım verisi toplamaz.",
   },
+  perf: {
+    title: "Performans modu",
+    normal: "Normal",
+    normalText: "Oyun olduğu gibi kurulur. Güçlü ve orta seviye bilgisayarlar için.",
+    light: "Hafif",
+    lightText:
+      "Zayıf bilgisayarlar için: Fabric/Quilt profillerine optimizasyon modları (Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, ModernFix) eklenir, görüş mesafesi ve ağır grafik ayarları düşürülür.",
+    firstTitle: "Viento'ya hoş geldin!",
+    firstText: "Bilgisayarına uygun modu seç. Daha sonra Ayarlar'dan istediğin zaman değiştirebilirsin.",
+    switchHint:
+      "Mod değişince sadece Hafif/Normal farkı uygulanır: Viento'nun eklediği optimizasyon modları eklenir/kaldırılır ve değiştirdiği grafik ayarları geri alınır. Senin kurduğun modlara, dünyalarına ve kendi değiştirdiğin ayarlara dokunulmaz.",
+    applying: "Profillere uygulanıyor...",
+    applied: "Tüm profillere uygulandı.",
+  },
   common: {
     soon: "Yakında",
     cancel: "Vazgeç",

@@ -29,3 +29,10 @@ docs/appid-review-draft.md
 .claude/
 docs/curseforge-application-draft.md
 NIGHT_LOG.md
+
+# client mod build output
+client-mod/.gradle/
+client-mod/.gradle-home/
+client-mod/.tmp/
+client-mod/build/
+client-mod/run/

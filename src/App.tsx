@@ -9,6 +9,7 @@ import { HomePage } from "./pages/Home";
 import { ModsPage } from "./pages/Mods";
 import { ProfilesPage } from "./pages/Profiles";
 import { SettingsPage } from "./pages/Settings";
+import { FirstRunPerf } from "./components/PerfModePicker";
 
 export default function App() {
   const [page, setPage] = useState<Page>("home");
@@ -29,6 +30,7 @@ export default function App() {
                 {page === "settings" && <SettingsPage />}
               </main>
             </div>
+            <FirstRunPerf />
           </div>
         </GameProvider>
       </ProfilesProvider>

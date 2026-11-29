@@ -11,6 +11,7 @@ mod loaders;
 mod modpack;
 mod modrinth;
 mod mojang;
+mod perf;
 mod profiles;
 mod settings;
 mod worlds;
@@ -562,7 +563,37 @@ async fn list_loader_versions(state: State<'_, AppState>, loader: String, mc: St
 #[tauri::command]
 async fn install_profile(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
     let p = state.profiles().await.get(&id)?.clone();
-    install_profile_inner(&app, &state, &p).await.map(|_| ())
+    install_profile_inner(&app, &state, &p).await?;
+    apply_perf_to_profile(&app, &state, &p).await
+}
+
+/// Brings one profile in line with the global performance mode.
+async fn apply_perf_to_profile(app: &tauri::AppHandle, state: &AppState, p: &profiles::Profile) -> AppResult<()> {
+    let mode = state.settings.lock().await.performance_mode.clone().unwrap_or_else(|| "normal".into());
+    let dir = state.profiles().await.dir(&p.id);
+    perf::apply(app, &state.http, &dir, &p.mc_version, &p.loader, &mode).await
+}
+
+/// Saves the performance mode and applies it to every profile (only the light/normal
+/// difference changes; everything else in the profiles is left alone).
+#[tauri::command]
+async fn set_performance_mode(app: tauri::AppHandle, state: State<'_, AppState>, mode: String) -> AppResult<SettingsView> {
+    if mode != "light" && mode != "normal" {
+        return Err(AppError::Other("mode must be light or normal".into()));
+    }
+    {
+        let mut s = state.settings.lock().await;
+        s.performance_mode = Some(mode.clone());
+        settings::save(&state.settings_path, &s)?;
+    }
+    let list = state.profiles().await.list.clone();
+    let total = list.len() as u64;
+    for (i, p) in list.iter().enumerate() {
+        download::emit(&app, "perf", i as u64, total);
+        apply_perf_to_profile(&app, &state, p).await?;
+    }
+    download::emit(&app, "done", total, total);
+    Ok(settings_view(&state).await)
 }
 
 /// Returns a valid Minecraft session for the active account, refreshing it silently if needed.
@@ -591,6 +622,7 @@ async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: Stri
     // Sign-in and ownership check come first: no game without a verified account.
     let player = active_player(&app, &state).await?;
     let installed = install_profile_inner(&app, &state, &p).await?;
+    apply_perf_to_profile(&app, &state, &p).await?;
     let layout = state.layout().await;
     let s = state.settings.lock().await.clone();
     let opts = launch::LaunchOptions {
@@ -634,6 +666,47 @@ fn selftest_modrinth(app: tauri::AppHandle) {
         match r {
             Ok(()) => println!("SELFTEST MODRINTH OK"),
             Err(e) => println!("SELFTEST MODRINTH FAILED: {e}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        app.exit(0);
+    });
+}
+
+/// Dev-only: light -> normal round trip on a throwaway Fabric profile folder.
+#[cfg(debug_assertions)]
+fn selftest_perf(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let dir = state.layout().await.root.join("selftest-perf");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("options.txt"), "version:4189\nrenderDistance:16\nfov:0.5\n");
+        let list = |d: &std::path::Path| -> Vec<String> {
+            let mut v: Vec<String> = std::fs::read_dir(d.join("mods"))
+                .map(|r| r.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+                .unwrap_or_default();
+            v.sort();
+            v
+        };
+        let r: AppResult<()> = async {
+            // The "player" installs Mod Menu (+ deps) themselves.
+            modrinth::install(&app, &state.http, &dir, "mod", "1.21.4", "fabric", "modmenu", None).await?;
+            let user_mods = list(&dir);
+            println!("player mods: {user_mods:?}");
+            perf::apply(&app, &state.http, &dir, "1.21.4", "fabric", "light").await?;
+            let light = list(&dir);
+            println!("after light: {} mods; options: {}", light.len(), std::fs::read_to_string(dir.join("options.txt")).unwrap_or_default().replace('\n', " | "));
+            perf::apply(&app, &state.http, &dir, "1.21.4", "fabric", "normal").await?;
+            let normal = list(&dir);
+            println!("after normal: {normal:?}");
+            println!("options now: {}", std::fs::read_to_string(dir.join("options.txt")).unwrap_or_default().replace('\n', " | "));
+            println!("player mods kept exactly: {}", normal == user_mods);
+            Ok(())
+        }
+        .await;
+        match r {
+            Ok(()) => println!("SELFTEST PERF OK"),
+            Err(e) => println!("SELFTEST PERF FAILED: {e}"),
         }
         let _ = std::fs::remove_dir_all(&dir);
         app.exit(0);
@@ -766,9 +839,13 @@ pub fn run() {
             // The window starts hidden (no white flash). Self-tests keep it hidden so
             // they never steal focus from other apps.
             let headless = cfg!(debug_assertions)
-                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK"]
+                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF"]
                     .iter()
                     .any(|k| std::env::var(k).is_ok());
+            #[cfg(debug_assertions)]
+            if std::env::var("VIENTO_SELFTEST_PERF").is_ok() {
+                selftest_perf(app.handle().clone());
+            }
             #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_MODPACK").is_ok() {
                 selftest_modpack(app.handle().clone());
@@ -806,6 +883,7 @@ pub fn run() {
             duplicate_profile,
             open_profile_folder,
             install_profile,
+            set_performance_mode,
             list_loader_versions,
             mr_search,
             list_worlds,

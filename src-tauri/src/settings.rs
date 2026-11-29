@@ -14,11 +14,13 @@ pub struct Settings {
     pub extra_jvm_args: String,
     /// Download speed limit in KB/s (0 = unlimited).
     pub download_limit_kbps: u32,
+    /// "light" | "normal"; None until the player picks one on first start.
+    pub performance_mode: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { data_dir: None, ram_mb: 4096, extra_jvm_args: String::new(), download_limit_kbps: 0 }
+        Settings { data_dir: None, ram_mb: 4096, extra_jvm_args: String::new(), download_limit_kbps: 0, performance_mode: None }
     }
 }
 

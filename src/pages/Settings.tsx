@@ -5,6 +5,8 @@ import { tr } from "../i18n/tr";
 import { PageHeader } from "../components/PageHeader";
 import { Logo } from "../components/TitleBar";
 import { isTauri } from "../lib/accounts";
+import { PerfModeCards, type PerfMode } from "../components/PerfModePicker";
+import { Loader2 } from "lucide-react";
 
 interface AppInfo {
   name: string;
@@ -18,6 +20,7 @@ interface SettingsData {
   ram_mb: number;
   extra_jvm_args: string;
   download_limit_kbps: number;
+  performance_mode?: string | null;
 }
 interface SettingsView {
   settings: SettingsData;
@@ -32,6 +35,21 @@ export function SettingsPage() {
   const [ram, setRam] = useState(4096);
   const [jvmArgs, setJvmArgs] = useState("");
   const [limit, setLimit] = useState(0);
+  const [perfMode, setPerfMode] = useState<PerfMode | null>(null);
+  const [perfBusy, setPerfBusy] = useState(false);
+  const [perfDone, setPerfDone] = useState(false);
+
+  const switchMode = async (m: PerfMode) => {
+    if (m === perfMode) return;
+    setPerfBusy(true);
+    setPerfDone(false);
+    try {
+      apply(await invoke<SettingsView>("set_performance_mode", { mode: m }));
+      setPerfDone(true);
+    } finally {
+      setPerfBusy(false);
+    }
+  };
   const [saved, setSaved] = useState(false);
 
   const apply = (v: SettingsView) => {
@@ -40,6 +58,7 @@ export function SettingsPage() {
     setRam(v.settings.ram_mb);
     setJvmArgs(v.settings.extra_jvm_args);
     setLimit(v.settings.download_limit_kbps ?? 0);
+    setPerfMode((v.settings.performance_mode as PerfMode | null) ?? null);
   };
 
   useEffect(() => {
@@ -54,6 +73,7 @@ export function SettingsPage() {
       ram_mb: ram,
       extra_jvm_args: jvmArgs,
       download_limit_kbps: limit,
+      performance_mode: perfMode,
     };
     apply(await invoke<SettingsView>("save_settings", { settings }));
     setSaved(true);
@@ -105,6 +125,19 @@ export function SettingsPage() {
             ))}
           </div>
           <p className="text-[11px] text-muted">{tr.settings.downloadLimitHint}</p>
+        </div>
+      </Section>
+
+      <Section title={tr.perf.title}>
+        <div className="py-3 space-y-3">
+          <PerfModeCards value={perfMode} onPick={switchMode} busy={perfBusy} />
+          <p className="text-[11px] text-muted leading-relaxed">{tr.perf.switchHint}</p>
+          {perfBusy && (
+            <p className="text-xs text-muted flex items-center gap-2">
+              <Loader2 size={14} className="animate-spin" /> {tr.perf.applying}
+            </p>
+          )}
+          {perfDone && <p className="text-xs text-good">{tr.perf.applied}</p>}
         </div>
       </Section>
 
