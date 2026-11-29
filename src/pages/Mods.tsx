@@ -1,4 +1,4 @@
-﻿import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowUpCircle, Check, Download, ExternalLink, Loader2, Package, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -10,6 +10,7 @@ import { formatCount } from "../lib/format";
 
 type Kind = "mod" | "resourcepack" | "shader";
 type Tab = "discover" | "installed";
+type Source = "modrinth" | "curseforge";
 
 interface Hit {
   project_id: string;
@@ -20,6 +21,12 @@ interface Hit {
   downloads: number;
   icon_url: string | null;
   display_categories: string[];
+  website_url?: string | null;
+}
+
+interface CfInstallResult {
+  installed: string[];
+  manual: { name: string; url: string; file_name: string }[];
 }
 
 interface Installed {
@@ -53,6 +60,13 @@ export function ModsPage() {
   const [installedLoading, setInstalledLoading] = useState(false);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState<Source>("modrinth");
+  const [cfReady, setCfReady] = useState(false);
+  const [manual, setManual] = useState<CfInstallResult["manual"]>([]);
+
+  useEffect(() => {
+    if (isTauri()) invoke<boolean>("cf_available").then(setCfReady).catch(() => setCfReady(false));
+  }, []);
 
   const profileId = selected?.id;
   const vanillaMods = selected?.loader === "vanilla" && kind === "mod";
@@ -80,7 +94,12 @@ export function ModsPage() {
       setLoading(true);
       setError(null);
       try {
-        const r = await invoke<{ hits: Hit[]; total_hits: number }>("mr_search", {
+        if (source === "curseforge" && !cfReady) {
+          setHits([]);
+          setTotal(0);
+          return;
+        }
+        const r = await invoke<{ hits: Hit[]; total_hits: number }>(source === "modrinth" ? "mr_search" : "cf_search", {
           profileId,
           query,
           kind,
@@ -95,7 +114,7 @@ export function ModsPage() {
         setLoading(false);
       }
     },
-    [profileId, query, kind, sort, vanillaMods],
+    [profileId, query, kind, sort, vanillaMods, source, cfReady],
   );
 
   // Debounced search when inputs change.
@@ -123,7 +142,12 @@ export function ModsPage() {
 
   const install = (h: Hit) =>
     withBusy(h.project_id, async () => {
-      await invoke("mr_install", { profileId, projectId: h.project_id, versionId: null, kind });
+      if (h.project_id.startsWith("cf:")) {
+        const r = await invoke<CfInstallResult>("cf_install", { profileId, modId: Number(h.project_id.slice(3)), kind });
+        setManual(r.manual);
+      } else {
+        await invoke("mr_install", { profileId, projectId: h.project_id, versionId: null, kind });
+      }
       await loadInstalled(false);
       reload();
     });
@@ -221,9 +245,32 @@ export function ModsPage() {
                 </option>
               ))}
             </select>
-            <span className="h-11 px-3 rounded-xl bg-panel border border-line text-xs text-muted grid place-items-center">Modrinth</span>
+            <div className="h-11 p-1 rounded-xl bg-panel border border-line flex">
+              {(["modrinth", "curseforge"] as Source[]).map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setSource(s)}
+                  title={s === "curseforge" && !cfReady ? tr.mods.curseforgePending : ""}
+                  className={`px-3 rounded-lg text-sm ${source === s ? "bg-panel-2 text-text" : "text-muted hover:text-text"}`}
+                >
+                  {s === "modrinth" ? "Modrinth" : "CurseForge"}
+                </button>
+              ))}
+            </div>
           </div>
 
+          {source === "curseforge" && !cfReady && <p className="mt-3 text-xs text-warn">{tr.mods.curseforgePending}</p>}
+          {manual.length > 0 && (
+            <div className="mt-3 rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs text-warn space-y-1">
+              <p>{tr.mods.manualIntro}</p>
+              {manual.map((m) => (
+                <button key={m.url} onClick={() => openUrl(m.url)} className="block underline text-left">
+                  {m.name} ({m.file_name})
+                </button>
+              ))}
+              <p className="opacity-70">{tr.mods.manualHint}</p>
+            </div>
+          )}
           <div className="mt-4 flex-1 overflow-y-auto pr-1 space-y-2 min-h-0">
             {hits.map((h) => {
               const isIn = installedProjects.has(h.project_id);
@@ -233,7 +280,7 @@ export function ModsPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-baseline gap-2">
                       <button
-                        onClick={() => openUrl(`https://modrinth.com/project/${h.slug}`)}
+                        onClick={() => openUrl(h.website_url ?? `https://modrinth.com/project/${h.slug}`)}
                         className="font-semibold text-sm hover:underline truncate"
                       >
                         {h.title}

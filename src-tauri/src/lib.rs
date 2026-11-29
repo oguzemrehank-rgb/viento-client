@@ -2,6 +2,7 @@
 
 mod accounts;
 mod auth;
+mod curseforge;
 mod download;
 mod dpapi;
 mod error;
@@ -38,6 +39,8 @@ struct AppState {
     login_running: Mutex<bool>,
     install_running: Mutex<bool>,
     profiles_lock: Mutex<()>,
+    /// Present only when a CurseForge API key was provided at build time.
+    cf_http: Option<reqwest::Client>,
 }
 
 impl AppState {
@@ -361,6 +364,45 @@ async fn update_content(
     modrinth::update_file(&app, &state.http, &dir, &kind, &file_name, &version_id).await
 }
 
+// ------------------------------------------------------------ CurseForge
+
+fn cf(state: &AppState) -> AppResult<&reqwest::Client> {
+    state.cf_http.as_ref().ok_or_else(|| AppError::Other("cf_no_key".into()))
+}
+
+#[tauri::command]
+fn cf_available(state: State<'_, AppState>) -> bool {
+    state.cf_http.is_some()
+}
+
+#[tauri::command]
+async fn cf_search(
+    state: State<'_, AppState>,
+    profile_id: String,
+    query: String,
+    kind: String,
+    index: String,
+    offset: u32,
+) -> AppResult<curseforge::SearchResult> {
+    let (p, _) = profile_and_dir(&state, &profile_id).await?;
+    curseforge::search(cf(&state)?, &query, &kind, &p.mc_version, &p.loader, &index, offset).await
+}
+
+#[tauri::command]
+async fn cf_install(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+    mod_id: u64,
+    kind: String,
+) -> AppResult<curseforge::InstallResult> {
+    let (p, dir) = profile_and_dir(&state, &profile_id).await?;
+    if kind == "mod" && p.loader == "vanilla" {
+        return Err(AppError::Other("vanilla profiles cannot load mods; pick Fabric, Quilt, NeoForge or Forge".into()));
+    }
+    curseforge::install(&app, cf(&state)?, &dir, &kind, &p.mc_version, &p.loader, mod_id).await
+}
+
 #[tauri::command]
 async fn list_loader_versions(state: State<'_, AppState>, loader: String, mc: String) -> AppResult<Vec<loaders::LoaderVersion>> {
     loaders::list_versions(&state.http, &loader, &mc).await
@@ -523,6 +565,7 @@ pub fn run() {
                 login_running: Mutex::new(false),
                 install_running: Mutex::new(false),
                 profiles_lock: Mutex::new(()),
+                cf_http: curseforge::client(concat!("yokedicibler/viento-client/", env!("CARGO_PKG_VERSION"))),
             });
             // The window starts hidden (no white flash). Self-tests keep it hidden so
             // they never steal focus from other apps.
@@ -569,6 +612,9 @@ pub fn run() {
             set_content_enabled,
             remove_content,
             update_content,
+            cf_available,
+            cf_search,
+            cf_install,
             launch_game
         ])
         .run(tauri::generate_context!())
