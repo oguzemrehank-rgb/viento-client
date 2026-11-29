@@ -24,3 +24,7 @@ Thumbs.db
 # Local planning notes (machine-specific, not published)
 PLAN.md
 docs/appid-review-draft.md
+
+# Local Claude/preview config
+.claude/
+docs/curseforge-application-draft.md
