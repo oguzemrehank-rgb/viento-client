@@ -19,6 +19,8 @@ A free, open-source desktop launcher for **Minecraft: Java Edition**, built with
 - You sign in with your own Microsoft account in the official Microsoft login page.
 - Tokens are stored only on your computer, in the Windows Credential Manager.
 - Viento Client has no servers of its own; it does not collect or send your account data anywhere except Microsoft/Mojang.
+- **No telemetry, no ads, no tracking.** If this ever changes, it will be opt-in and announced here first.
+- Accounts that do not own the game cannot play. There is no offline or cracked mode.
 - Game files are downloaded directly from Mojang's servers. Mods are downloaded from Modrinth/CurseForge, so authors keep their download statistics.
 
 ## Tech stack
@@ -28,6 +30,12 @@ A free, open-source desktop launcher for **Minecraft: Java Edition**, built with
 | Desktop shell | Tauri 2 |
 | UI | React, TypeScript, Vite, Tailwind CSS |
 | Backend | Rust (reqwest, tokio, keyring) |
+
+## Developer & contact
+
+- Developer: **Yokedicibler**
+- Email: **vientoclient@gmail.com**
+- Issues and suggestions: [GitHub Issues](https://github.com/oguzemrehank-rgb/viento-client/issues)
 
 ## License
 
@@ -47,4 +55,6 @@ Minecraft is a trademark of Mojang AB. Viento Client is an independent project.
 
 Viento Client, Minecraft: Java Edition icin ucretsiz ve acik kaynakli bir masaustu launcher'idir.
 Microsoft hesabiyla giris, profil yonetimi ve Modrinth/CurseForge'dan launcher icinden mod indirme sunar.
-Resmi bir Minecraft urunu degildir; Mojang veya Microsoft ile bagli degildir.
+Geliştirici: Yokedicibler - vientoclient@gmail.com
+
+RESMİ BİR MINECRAFT ÜRÜNÜ DEĞİLDİR. MOJANG VEYA MICROSOFT TARAFINDAN ONAYLANMAMIŞTIR VE MOJANG VEYA MICROSOFT İLE İLİŞKİLİ DEĞİLDİR.
