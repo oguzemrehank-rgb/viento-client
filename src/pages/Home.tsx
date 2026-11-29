@@ -1,4 +1,5 @@
-import { ChevronDown, Play } from "lucide-react";
+import { ChevronDown, Download, Loader2, Play, X } from "lucide-react";
+import { useGame } from "../lib/game";
 import { useState } from "react";
 import { loaderLabel, profiles, type Profile } from "../data/mock";
 import { tr } from "../i18n/tr";
@@ -7,6 +8,8 @@ import { SkinHead } from "../components/SkinHead";
 
 export function HomePage({ onAccounts }: { onAccounts: () => void }) {
   const { active } = useAccounts();
+  const game = useGame();
+  const busy = game.phase !== "idle";
   const [selected, setSelected] = useState<Profile>(profiles[0]);
   const [open, setOpen] = useState(false);
 
@@ -26,9 +29,21 @@ export function HomePage({ onAccounts }: { onAccounts: () => void }) {
           </div>
 
           <div className="flex items-center gap-3">
-            <button className="group h-14 pl-7 pr-9 rounded-2xl bg-accent text-[#04202a] font-extrabold text-lg tracking-wider flex items-center gap-3 shadow-[0_8px_30px_-6px_#3ec5e880] hover:brightness-110 active:scale-[0.98] transition">
-              <Play size={22} fill="currentColor" />
-              {tr.home.play}
+            <button
+              disabled={busy}
+              onClick={() => game.play(selected.version, selected.id)}
+              className="group h-14 pl-7 pr-9 rounded-2xl bg-accent text-[#04202a] font-extrabold text-lg tracking-wider flex items-center gap-3 shadow-[0_8px_30px_-6px_#3ec5e880] hover:brightness-110 active:scale-[0.98] transition disabled:opacity-60 disabled:cursor-wait"
+            >
+              {busy ? <Loader2 size={22} className="animate-spin" /> : <Play size={22} fill="currentColor" />}
+              {game.phase === "running" ? tr.home.running : game.phase === "launching" ? tr.home.launching : tr.home.play}
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => game.install(selected.version)}
+              title={tr.home.vanillaNote}
+              className="h-14 px-4 rounded-2xl bg-panel/80 border border-line text-sm text-muted hover:text-text flex items-center gap-2 disabled:opacity-50"
+            >
+              <Download size={17} /> {tr.home.downloadOnly}
             </button>
 
             <div className="relative">
@@ -63,6 +78,40 @@ export function HomePage({ onAccounts }: { onAccounts: () => void }) {
               )}
             </div>
           </div>
+          {game.progress && (
+            <div className="max-w-md">
+              <div className="flex justify-between text-xs text-muted mb-1.5">
+                <span>{tr.home.stages[game.progress.stage] ?? game.progress.stage}</span>
+                <span>
+                  {game.progress.done} / {game.progress.total}
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-panel-2 overflow-hidden">
+                <div
+                  className="h-full bg-accent transition-[width] duration-200"
+                  style={{ width: `${game.progress.total ? (game.progress.done / game.progress.total) * 100 : 0}%` }}
+                />
+              </div>
+            </div>
+          )}
+          {game.error && (
+            <div
+              className={`max-w-xl rounded-xl border p-3 text-xs flex gap-2 ${
+                game.error.code === "app_not_approved" ? "border-warn/40 bg-warn/10 text-warn" : "border-red-500/40 bg-red-500/10 text-red-300"
+              }`}
+            >
+              <div className="flex-1">
+                <p>{tr.accounts.errors[game.error.code] ?? tr.accounts.errors.other}</p>
+                <p className="opacity-60 mt-1 break-all">{game.error.detail}</p>
+              </div>
+              <button onClick={game.clearError}>
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {game.lastExit !== null && (
+            <p className="text-xs text-muted">{tr.home.exited.replace("{code}", String(game.lastExit))}</p>
+          )}
           {active ? (
             <div className="flex items-center gap-2 text-xs text-muted">
               <SkinHead url={active.skin_url} name={active.name} size={20} />

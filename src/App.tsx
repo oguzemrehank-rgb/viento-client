@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AccountsProvider } from "./lib/accounts";
+import { GameProvider } from "./lib/game";
 import { Sidebar, type Page } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { AccountsPage } from "./pages/Accounts";
@@ -13,6 +14,7 @@ export default function App() {
 
   return (
     <AccountsProvider>
+    <GameProvider>
     <div className="h-full flex flex-col">
       <TitleBar />
       <div className="flex-1 flex min-h-0">
@@ -26,6 +28,7 @@ export default function App() {
         </main>
       </div>
     </div>
+    </GameProvider>
     </AccountsProvider>
   );
 }

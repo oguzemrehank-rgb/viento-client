@@ -2,11 +2,16 @@
 
 mod accounts;
 mod auth;
+mod download;
 mod dpapi;
 mod error;
+mod launch;
+mod mojang;
+mod settings;
 
 use accounts::{AccountView, Store};
 use error::{AppError, AppResult};
+use settings::Settings;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -14,7 +19,6 @@ use tauri::{Manager, State};
 use tokio::sync::Mutex;
 
 /// Minecraft session kept in memory only (never written to disk).
-#[allow(dead_code)]
 struct Session {
     access_token: String,
     expires_at: Instant,
@@ -23,9 +27,20 @@ struct Session {
 struct AppState {
     http: reqwest::Client,
     accounts_path: PathBuf,
+    settings_path: PathBuf,
+    app_data: PathBuf,
     store: Mutex<Store>,
+    settings: Mutex<Settings>,
     sessions: Mutex<HashMap<String, Session>>,
     login_running: Mutex<bool>,
+    install_running: Mutex<bool>,
+}
+
+impl AppState {
+    async fn layout(&self) -> mojang::Layout {
+        let s = self.settings.lock().await;
+        mojang::Layout { root: settings::resolve_data_dir(&s, &self.app_data) }
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -46,9 +61,25 @@ fn app_info() -> AppInfo {
     }
 }
 
+// ------------------------------------------------------------ accounts
+
 #[tauri::command]
 async fn list_accounts(state: State<'_, AppState>) -> AppResult<Vec<AccountView>> {
     Ok(state.store.lock().await.views())
+}
+
+async fn remember_session(state: &AppState, mc: &auth::McSession, refresh_token: &str) -> AppResult<AccountView> {
+    let mut store = state.store.lock().await;
+    store.upsert(&mc.uuid, &mc.name, mc.skin_url.clone(), refresh_token)?;
+    accounts::save(&state.accounts_path, &store)?;
+    state.sessions.lock().await.insert(
+        mc.uuid.clone(),
+        Session {
+            access_token: mc.access_token.clone(),
+            expires_at: Instant::now() + Duration::from_secs(mc.expires_in.saturating_sub(60)),
+        },
+    );
+    Ok(store.views().into_iter().find(|v| v.uuid == mc.uuid).unwrap())
 }
 
 /// Full interactive sign-in. Adds (or updates) the account and makes it active.
@@ -64,18 +95,7 @@ async fn login_microsoft(app: tauri::AppHandle, state: State<'_, AppState>) -> A
     let result = async {
         let ms = auth::interactive_login(&app, &state.http).await?;
         let mc = auth::minecraft_login(&app, &state.http, &ms.access_token).await?;
-        let mut store = state.store.lock().await;
-        store.upsert(&mc.uuid, &mc.name, mc.skin_url.clone(), &ms.refresh_token)?;
-        accounts::save(&state.accounts_path, &store)?;
-        state.sessions.lock().await.insert(
-            mc.uuid.clone(),
-            Session {
-                access_token: mc.access_token,
-                expires_at: Instant::now() + Duration::from_secs(mc.expires_in.saturating_sub(60)),
-            },
-        );
-        let view = store.views().into_iter().find(|v| v.uuid == mc.uuid).unwrap();
-        Ok::<_, AppError>(view)
+        remember_session(&state, &mc, &ms.refresh_token).await
     }
     .await;
     *state.login_running.lock().await = false;
@@ -88,17 +108,7 @@ async fn refresh_account(app: tauri::AppHandle, state: State<'_, AppState>, uuid
     let rt = state.store.lock().await.refresh_token(&uuid)?;
     let ms = auth::refresh(&state.http, &rt).await?;
     let mc = auth::minecraft_login(&app, &state.http, &ms.access_token).await?;
-    let mut store = state.store.lock().await;
-    store.upsert(&mc.uuid, &mc.name, mc.skin_url.clone(), &ms.refresh_token)?;
-    accounts::save(&state.accounts_path, &store)?;
-    state.sessions.lock().await.insert(
-        mc.uuid.clone(),
-        Session {
-            access_token: mc.access_token,
-            expires_at: Instant::now() + Duration::from_secs(mc.expires_in.saturating_sub(60)),
-        },
-    );
-    Ok(store.views().into_iter().find(|v| v.uuid == mc.uuid).unwrap())
+    remember_session(&state, &mc, &ms.refresh_token).await
 }
 
 #[tauri::command]
@@ -118,24 +128,163 @@ async fn set_active_account(state: State<'_, AppState>, uuid: String) -> AppResu
     Ok(store.views())
 }
 
+// ------------------------------------------------------------ settings
+
+#[derive(serde::Serialize)]
+struct SettingsView {
+    settings: Settings,
+    data_dir: String,
+    data_dir_ascii: bool,
+}
+
+async fn settings_view(state: &AppState) -> SettingsView {
+    let s = state.settings.lock().await.clone();
+    let dir = settings::resolve_data_dir(&s, &state.app_data);
+    SettingsView { data_dir_ascii: settings::is_ascii_path(&dir), data_dir: dir.to_string_lossy().into_owned(), settings: s }
+}
+
+#[tauri::command]
+async fn get_settings(state: State<'_, AppState>) -> AppResult<SettingsView> {
+    Ok(settings_view(&state).await)
+}
+
+#[tauri::command]
+async fn save_settings(state: State<'_, AppState>, settings: Settings) -> AppResult<SettingsView> {
+    settings::save(&state.settings_path, &settings)?;
+    *state.settings.lock().await = settings;
+    Ok(settings_view(&state).await)
+}
+
+// ------------------------------------------------------------ versions / install / launch
+
+#[tauri::command]
+async fn list_versions(state: State<'_, AppState>, include_snapshots: bool) -> AppResult<Vec<mojang::ManifestVersion>> {
+    let all = mojang::version_list(&state.http).await?;
+    Ok(all.into_iter().filter(|v| v.kind == "release" || (include_snapshots && v.kind == "snapshot")).collect())
+}
+
+async fn do_install(app: &tauri::AppHandle, state: &AppState, version: &str) -> AppResult<mojang::Installed> {
+    {
+        let mut running = state.install_running.lock().await;
+        if *running {
+            return Err(AppError::Other("an install is already running".into()));
+        }
+        *running = true;
+    }
+    let layout = state.layout().await;
+    let r = mojang::install_version(app, &state.http, &layout, version).await;
+    *state.install_running.lock().await = false;
+    r
+}
+
+#[tauri::command]
+async fn install_version(app: tauri::AppHandle, state: State<'_, AppState>, version: String) -> AppResult<()> {
+    do_install(&app, &state, &version).await.map(|_| ())
+}
+
+/// Returns a valid Minecraft session for the active account, refreshing it silently if needed.
+async fn active_player(app: &tauri::AppHandle, state: &AppState) -> AppResult<launch::Player> {
+    let (uuid, name) = {
+        let store = state.store.lock().await;
+        let uuid = store.active.clone().ok_or(AppError::AccountNotFound)?;
+        let name = store.views().into_iter().find(|a| a.uuid == uuid).map(|a| a.name).unwrap_or_default();
+        (uuid, name)
+    };
+    if let Some(s) = state.sessions.lock().await.get(&uuid) {
+        if s.expires_at > Instant::now() {
+            return Ok(launch::Player { name, uuid, access_token: s.access_token.clone() });
+        }
+    }
+    let rt = state.store.lock().await.refresh_token(&uuid)?;
+    let ms = auth::refresh(&state.http, &rt).await?;
+    let mc = auth::minecraft_login(app, &state.http, &ms.access_token).await?;
+    remember_session(state, &mc, &ms.refresh_token).await?;
+    Ok(launch::Player { name: mc.name, uuid: mc.uuid, access_token: mc.access_token })
+}
+
+#[tauri::command]
+async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, version: String, instance: String) -> AppResult<u32> {
+    // Sign-in and ownership check come first: no game without a verified account.
+    let player = active_player(&app, &state).await?;
+    let installed = do_install(&app, &state, &version).await?;
+    let layout = state.layout().await;
+    let s = state.settings.lock().await.clone();
+    let opts = launch::LaunchOptions { instance, ram_mb: s.ram_mb, extra_jvm_args: s.extra_jvm_args };
+    let (java, args, cwd) = launch::build_command(&layout, &installed, &player, &opts)?;
+    launch::spawn(app, java, args, cwd)
+}
+
+/// Dev-only: installs a version, builds the launch command (without starting the game) and exits.
+#[cfg(debug_assertions)]
+fn selftest(app: tauri::AppHandle, version: String) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let started = Instant::now();
+        let code = match do_install(&app, &state, &version).await {
+            Ok(inst) => {
+                let layout = state.layout().await;
+                let player = launch::Player { name: "SelfTest".into(), uuid: "0".repeat(32), access_token: "REDACTED".into() };
+                let opts = launch::LaunchOptions { instance: "selftest".into(), ram_mb: 2048, extra_jvm_args: String::new() };
+                match launch::build_command(&layout, &inst, &player, &opts) {
+                    Ok((java, args, cwd)) => {
+                        println!("SELFTEST OK in {:?}", started.elapsed());
+                        println!("data dir: {}", layout.root.display());
+                        println!("java: {} (exists: {})", java.display(), java.exists());
+                        println!("cwd: {}", cwd.display());
+                        println!("libraries on classpath: {}", inst.libs.classpath.len());
+                        let missing: Vec<_> = inst.libs.classpath.iter().filter(|p| !p.exists()).collect();
+                        println!("missing classpath files: {}", missing.len());
+                        let shown: Vec<String> = args
+                            .iter()
+                            .map(|a| if a.len() > 160 { format!("{}...", &a[..160]) } else { a.clone() })
+                            .collect();
+                        println!("args: {}", shown.join(" | "));
+                        0
+                    }
+                    Err(e) => {
+                        println!("SELFTEST BUILD FAILED: {e}");
+                        1
+                    }
+                }
+            }
+            Err(e) => {
+                println!("SELFTEST INSTALL FAILED: {e}");
+                1
+            }
+        };
+        app.exit(code);
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let dir = app.path().app_config_dir()?;
-            let accounts_path = dir.join("accounts.json");
+            let config = app.path().app_config_dir()?;
+            let app_data = app.path().app_data_dir()?;
+            let accounts_path = config.join("accounts.json");
+            let settings_path = config.join("settings.json");
             let http = reqwest::Client::builder()
                 .user_agent(concat!("yokedicibler/viento-client/", env!("CARGO_PKG_VERSION")))
-                .timeout(Duration::from_secs(30))
+                .connect_timeout(Duration::from_secs(20))
+                .timeout(Duration::from_secs(300))
                 .build()?;
             app.manage(AppState {
                 http,
                 store: Mutex::new(accounts::load(&accounts_path)),
+                settings: Mutex::new(settings::load(&settings_path)),
                 accounts_path,
+                settings_path,
+                app_data,
                 sessions: Mutex::new(HashMap::new()),
                 login_running: Mutex::new(false),
+                install_running: Mutex::new(false),
             });
+            #[cfg(debug_assertions)]
+            if let Ok(ver) = std::env::var("VIENTO_SELFTEST_INSTALL") {
+                selftest(app.handle().clone(), ver);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -144,7 +293,12 @@ pub fn run() {
             login_microsoft,
             refresh_account,
             remove_account,
-            set_active_account
+            set_active_account,
+            get_settings,
+            save_settings,
+            list_versions,
+            install_version,
+            launch_game
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

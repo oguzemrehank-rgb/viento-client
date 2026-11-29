@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { tr } from "../i18n/tr";
 import { PageHeader } from "../components/PageHeader";
 import { Logo } from "../components/TitleBar";
+import { isTauri } from "../lib/accounts";
 
 interface AppInfo {
   name: string;
@@ -12,12 +13,44 @@ interface AppInfo {
   contact: string;
 }
 
+interface SettingsData {
+  data_dir: string | null;
+  ram_mb: number;
+  extra_jvm_args: string;
+}
+interface SettingsView {
+  settings: SettingsData;
+  data_dir: string;
+  data_dir_ascii: boolean;
+}
+
 export function SettingsPage() {
   const [info, setInfo] = useState<AppInfo | null>(null);
+  const [view, setView] = useState<SettingsView | null>(null);
+  const [dataDir, setDataDir] = useState("");
+  const [ram, setRam] = useState(4096);
+  const [jvmArgs, setJvmArgs] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  const apply = (v: SettingsView) => {
+    setView(v);
+    setDataDir(v.settings.data_dir ?? "");
+    setRam(v.settings.ram_mb);
+    setJvmArgs(v.settings.extra_jvm_args);
+  };
 
   useEffect(() => {
+    if (!isTauri()) return;
     invoke<AppInfo>("app_info").then(setInfo).catch(() => setInfo(null));
+    invoke<SettingsView>("get_settings").then(apply).catch(() => {});
   }, []);
+
+  const save = async () => {
+    const settings: SettingsData = { data_dir: dataDir.trim() || null, ram_mb: ram, extra_jvm_args: jvmArgs };
+    apply(await invoke<SettingsView>("save_settings", { settings }));
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
 
   return (
     <div className="p-8 max-w-3xl space-y-6 overflow-y-auto h-full">
@@ -30,18 +63,56 @@ export function SettingsPage() {
             <option>English</option>
           </select>
         </Row>
-        <Row label={tr.settings.dataDir}>
-          <code className="text-xs text-muted">E:\Viento\data ({tr.common.soon})</code>
-        </Row>
+        <div className="py-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-muted">{tr.settings.dataDir}</span>
+            {view && !view.data_dir_ascii && <span className="text-[11px] text-warn">{tr.settings.nonAscii}</span>}
+          </div>
+          <input
+            value={dataDir}
+            onChange={(e) => setDataDir(e.target.value)}
+            placeholder={view?.data_dir ?? ""}
+            className="w-full h-9 px-3 rounded-lg bg-panel-2 border border-line text-sm outline-none focus:border-accent/60 font-mono"
+          />
+          <p className="text-[11px] text-muted">
+            {tr.settings.dataDirNow}: <code>{view?.data_dir ?? "-"}</code>
+          </p>
+        </div>
       </Section>
 
       <Section title={tr.settings.java}>
         <Row label={tr.settings.javaAuto}>
-          <input type="checkbox" defaultChecked className="accent-[#3ec5e8] w-4 h-4" />
+          <span className="text-xs text-good">{tr.settings.javaAutoOn}</span>
         </Row>
-        <Row label={tr.settings.memory}>
-          <span className="text-sm">4 GB</span>
-        </Row>
+        <div className="py-3">
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-muted">{tr.settings.memory}</span>
+            <span>{(ram / 1024).toFixed(1)} GB</span>
+          </div>
+          <input
+            type="range"
+            min={1024}
+            max={16384}
+            step={512}
+            value={ram}
+            onChange={(e) => setRam(Number(e.target.value))}
+            className="w-full mt-2 accent-[#3ec5e8]"
+          />
+        </div>
+        <div className="py-3 space-y-2">
+          <span className="text-sm text-muted">{tr.settings.jvmArgs}</span>
+          <input
+            value={jvmArgs}
+            onChange={(e) => setJvmArgs(e.target.value)}
+            className="w-full h-9 px-3 rounded-lg bg-panel-2 border border-line text-sm outline-none focus:border-accent/60 font-mono"
+          />
+        </div>
+        <div className="pt-3 flex items-center gap-3">
+          <button onClick={save} className="h-9 px-4 rounded-lg bg-accent text-[#04202a] text-sm font-semibold hover:brightness-110">
+            {tr.settings.save}
+          </button>
+          {saved && <span className="text-xs text-good">{tr.settings.saved}</span>}
+        </div>
       </Section>
 
       <Section title={tr.settings.about}>
