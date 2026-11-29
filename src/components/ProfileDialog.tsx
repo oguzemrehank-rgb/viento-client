@@ -11,7 +11,12 @@ interface McVersion {
 }
 
 /** Loaders that are implemented in the backend so far. */
-export const SUPPORTED_LOADERS: Loader[] = ["vanilla"];
+export const SUPPORTED_LOADERS: Loader[] = ["vanilla", "fabric", "quilt"];
+
+interface LoaderVersion {
+  version: string;
+  stable: boolean;
+}
 
 export function ProfileDialog({
   initial,
@@ -32,6 +37,25 @@ export function ProfileDialog({
   const [versions, setVersions] = useState<McVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loaderVersion, setLoaderVersion] = useState<string>(initial?.loader_version ?? "");
+  const [loaderVersions, setLoaderVersions] = useState<LoaderVersion[] | null>(null);
+  const [loaderError, setLoaderError] = useState(false);
+
+  // Loader versions depend on the game version.
+  useEffect(() => {
+    setLoaderVersions(null);
+    setLoaderError(false);
+    if (!isTauri() || loader === "vanilla" || !version) return;
+    invoke<LoaderVersion[]>("list_loader_versions", { loader, mc: version })
+      .then((v) => {
+        setLoaderVersions(v);
+        if (loaderVersion && !v.some((x) => x.version === loaderVersion)) setLoaderVersion("");
+      })
+      .catch(() => setLoaderError(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loader, version]);
+
+  const loaderUnavailable = loader !== "vanilla" && loaderVersions !== null && loaderVersions.length === 0;
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -53,7 +77,7 @@ export function ProfileDialog({
         name: name.trim(),
         mc_version: version,
         loader,
-        loader_version: loader === initial?.loader ? initial?.loader_version ?? null : null,
+        loader_version: loader === "vanilla" ? null : loaderVersion || null,
         ram_mb: ramOverride ? ram : null,
         color,
       });
@@ -133,6 +157,30 @@ export function ProfileDialog({
             </div>
           </Field>
 
+          {loader !== "vanilla" && (
+            <Field label={tr.profiles.loaderVersion}>
+              {loaderUnavailable ? (
+                <p className="text-xs text-warn">{tr.profiles.loaderUnavailable}</p>
+              ) : loaderError ? (
+                <p className="text-xs text-red-300">{tr.profiles.versionsFailed}</p>
+              ) : (
+                <select
+                  value={loaderVersion}
+                  onChange={(e) => setLoaderVersion(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg bg-panel-2 border border-line outline-none text-sm"
+                >
+                  <option value="">{tr.profiles.loaderLatest}</option>
+                  {(loaderVersions ?? []).slice(0, 40).map((v) => (
+                    <option key={v.version} value={v.version}>
+                      {v.version}
+                      {v.stable ? "" : " (beta)"}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
+
           <Field label={tr.profiles.color}>
             <div className="flex gap-2">
               {profileColors.map((c) => (
@@ -172,7 +220,7 @@ export function ProfileDialog({
             {tr.common.cancel}
           </button>
           <button
-            disabled={saving || !version}
+            disabled={saving || !version || loaderUnavailable}
             onClick={submit}
             className="h-10 px-5 rounded-lg bg-accent text-[#04202a] font-semibold text-sm hover:brightness-110 disabled:opacity-50"
           >

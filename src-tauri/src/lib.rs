@@ -6,6 +6,7 @@ mod download;
 mod dpapi;
 mod error;
 mod launch;
+mod loaders;
 mod mojang;
 mod profiles;
 mod settings;
@@ -153,6 +154,7 @@ async fn get_settings(state: State<'_, AppState>) -> AppResult<SettingsView> {
 #[tauri::command]
 async fn save_settings(state: State<'_, AppState>, settings: Settings) -> AppResult<SettingsView> {
     settings::save(&state.settings_path, &settings)?;
+    download::set_limit_kbps(settings.download_limit_kbps);
     *state.settings.lock().await = settings;
     Ok(settings_view(&state).await)
 }
@@ -248,10 +250,44 @@ async fn open_profile_folder(app: tauri::AppHandle, state: State<'_, AppState>, 
 
 /// Installs everything a profile needs (game version + mod loader).
 async fn install_profile_inner(app: &tauri::AppHandle, state: &AppState, p: &profiles::Profile) -> AppResult<mojang::Installed> {
-    if p.loader != "vanilla" {
-        return Err(AppError::Other(format!("loader '{}' is not supported yet", p.loader)));
+    install_with_loader(app, state, &p.mc_version, &p.loader, p.loader_version.clone(), Some(&p.id)).await
+}
+
+/// Installs vanilla + optional loader. If the loader version is not pinned yet,
+/// the latest stable one is chosen and saved into the profile.
+async fn install_with_loader(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    mc: &str,
+    loader: &str,
+    loader_version: Option<String>,
+    profile_id: Option<&str>,
+) -> AppResult<mojang::Installed> {
+    match loader {
+        "vanilla" => do_install(app, state, mc).await,
+        "fabric" | "quilt" => {
+            let lv = match loader_version {
+                Some(v) => v,
+                None => {
+                    let v = loaders::latest_stable(&state.http, loader, mc).await?;
+                    if let Some(id) = profile_id {
+                        let _g = state.profiles_lock.lock().await;
+                        state.profiles().await.set_loader_version(id, &v)?;
+                    }
+                    v
+                }
+            };
+            let base = do_install(app, state, mc).await?;
+            let layout = state.layout().await;
+            loaders::apply(app, &state.http, &layout, loader, &lv, base).await
+        }
+        other => Err(AppError::Other(format!("loader '{other}' is not supported yet"))),
     }
-    do_install(app, state, &p.mc_version).await
+}
+
+#[tauri::command]
+async fn list_loader_versions(state: State<'_, AppState>, loader: String, mc: String) -> AppResult<Vec<loaders::LoaderVersion>> {
+    loaders::list_versions(&state.http, &loader, &mc).await
 }
 
 #[tauri::command]
@@ -306,7 +342,9 @@ fn selftest(app: tauri::AppHandle, version: String) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
         let started = Instant::now();
-        let code = match do_install(&app, &state, &version).await {
+        // "1.21.4" or "fabric:1.21.4" / "quilt:1.21.4"
+        let (loader, mc) = version.split_once(':').unwrap_or(("vanilla", version.as_str()));
+        let code = match install_with_loader(&app, &state, mc, loader, None, None).await {
             Ok(inst) => {
                 let layout = state.layout().await;
                 let player = launch::Player { name: "SelfTest".into(), uuid: "0".repeat(32), access_token: "REDACTED".into() };
@@ -318,7 +356,7 @@ fn selftest(app: tauri::AppHandle, version: String) {
                         println!("java: {} (exists: {})", java.display(), java.exists());
                         println!("cwd: {}", cwd.display());
                         println!("libraries on classpath: {}", inst.libs.classpath.len());
-                        let missing: Vec<_> = inst.libs.classpath.iter().filter(|p| !p.exists()).collect();
+                        let missing: Vec<_> = inst.libs.classpath.iter().filter(|(_, p)| !p.exists()).collect();
                         println!("missing classpath files: {}", missing.len());
                         let shown: Vec<String> = args
                             .iter()
@@ -335,6 +373,7 @@ fn selftest(app: tauri::AppHandle, version: String) {
             }
             Err(e) => {
                 println!("SELFTEST INSTALL FAILED: {e}");
+                eprintln!("SELFTEST INSTALL FAILED: {e}");
                 1
             }
         };
@@ -351,6 +390,12 @@ pub fn run() {
             let app_data = app.path().app_data_dir()?;
             let accounts_path = config.join("accounts.json");
             let settings_path = config.join("settings.json");
+            let loaded_settings = settings::load(&settings_path);
+            download::set_limit_kbps(loaded_settings.download_limit_kbps);
+            #[cfg(debug_assertions)]
+            if let Some(k) = std::env::var("VIENTO_LIMIT_KBPS").ok().and_then(|v| v.parse().ok()) {
+                download::set_limit_kbps(k);
+            }
             let http = reqwest::Client::builder()
                 .user_agent(concat!("yokedicibler/viento-client/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(20))
@@ -359,7 +404,7 @@ pub fn run() {
             app.manage(AppState {
                 http,
                 store: Mutex::new(accounts::load(&accounts_path)),
-                settings: Mutex::new(settings::load(&settings_path)),
+                settings: Mutex::new(loaded_settings),
                 accounts_path,
                 settings_path,
                 app_data,
@@ -368,6 +413,15 @@ pub fn run() {
                 install_running: Mutex::new(false),
                 profiles_lock: Mutex::new(()),
             });
+            // The window starts hidden (no white flash). Self-tests keep it hidden so
+            // they never steal focus from other apps.
+            let headless = cfg!(debug_assertions) && std::env::var("VIENTO_SELFTEST_INSTALL").is_ok();
+            if !headless {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
             #[cfg(debug_assertions)]
             if let Ok(ver) = std::env::var("VIENTO_SELFTEST_INSTALL") {
                 selftest(app.handle().clone(), ver);
@@ -391,6 +445,7 @@ pub fn run() {
             duplicate_profile,
             open_profile_folder,
             install_profile,
+            list_loader_versions,
             launch_game
         ])
         .run(tauri::generate_context!())

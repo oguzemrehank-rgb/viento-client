@@ -61,7 +61,7 @@ pub fn build_command(
         std::fs::create_dir_all(d).map_err(|e| AppError::Storage(e.to_string()))?;
     }
 
-    let mut cp: Vec<String> = inst.libs.classpath.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    let mut cp: Vec<String> = inst.libs.classpath.iter().map(|(_, p)| p.to_string_lossy().into_owned()).collect();
     cp.push(layout.version_jar(&v.id).to_string_lossy().into_owned());
 
     let s = |p: &PathBuf| p.to_string_lossy().into_owned();
@@ -73,7 +73,7 @@ pub fn build_command(
     vars.insert("clientid", String::new());
     vars.insert("user_type", "msa".into());
     vars.insert("user_properties", "{}".into());
-    vars.insert("version_name", v.id.clone());
+    vars.insert("version_name", inst.launch_id.clone());
     vars.insert("version_type", v.kind.clone());
     vars.insert("game_directory", s(&game_dir));
     vars.insert("assets_root", s(&layout.assets()));

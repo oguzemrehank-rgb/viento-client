@@ -241,8 +241,8 @@ fn maven_path(name: &str) -> String {
 }
 
 pub struct ResolvedLibs {
-    /// Jars for the classpath (in order).
-    pub classpath: Vec<PathBuf>,
+    /// (maven name, jar) for the classpath, in order.
+    pub classpath: Vec<(String, PathBuf)>,
     /// Legacy native jars to extract: (jar, exclude prefixes).
     pub natives: Vec<(PathBuf, Vec<String>)>,
     pub jobs: Vec<Job>,
@@ -259,8 +259,8 @@ pub fn resolve_libraries(v: &VersionJson, layout: &Layout) -> ResolvedLibs {
             let rel = a.path.clone().unwrap_or_else(|| maven_path(&lib.name));
             let path = layout.libraries().join(rel);
             out.jobs.push(Job { url: a.url.clone(), path: path.clone(), sha1: Some(a.sha1.clone()), size: Some(a.size) });
-            if !out.classpath.contains(&path) {
-                out.classpath.push(path);
+            if !out.classpath.iter().any(|(_, p)| p == &path) {
+                out.classpath.push((lib.name.clone(), path));
             }
         }
         // Old-style natives (pre-1.19): separate classifier jar that must be extracted.
@@ -352,6 +352,8 @@ async fn install_java(app: &AppHandle, http: &Client, layout: &Layout, component
 // ------------------------------------------------------------ install
 
 pub struct Installed {
+    /// Id passed as --version (vanilla id, or the loader profile id).
+    pub launch_id: String,
     pub version: VersionJson,
     pub java: PathBuf,
     pub libs: ResolvedLibs,
@@ -450,5 +452,5 @@ pub async fn install_version(app: &AppHandle, http: &Client, layout: &Layout, id
     }
 
     download::emit(app, "done", 1, 1);
-    Ok(Installed { version: v, java, libs })
+    Ok(Installed { launch_id: v.id.clone(), version: v, java, libs })
 }

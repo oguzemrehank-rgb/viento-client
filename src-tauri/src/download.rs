@@ -9,10 +9,57 @@ use sha1::{Digest, Sha1};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 const PARALLEL: usize = 16;
+const PARALLEL_LIMITED: usize = 3;
 const RETRIES: usize = 3;
+
+// ------------------------------------------------------------ speed limit
+//
+// Global token bucket shared by all downloads, so the launcher can stay below a
+// user-chosen speed (e.g. while gaming, to keep ping low). 0 = unlimited.
+
+static LIMIT_BPS: AtomicU64 = AtomicU64::new(0);
+
+struct Bucket {
+    last: Instant,
+    tokens: f64,
+}
+
+static BUCKET: std::sync::LazyLock<tokio::sync::Mutex<Bucket>> =
+    std::sync::LazyLock::new(|| tokio::sync::Mutex::new(Bucket { last: Instant::now(), tokens: 0.0 }));
+
+/// Sets the global download limit in KB/s (0 = unlimited).
+pub fn set_limit_kbps(kbps: u32) {
+    LIMIT_BPS.store(kbps as u64 * 1024, Ordering::Relaxed);
+}
+
+fn limited() -> bool {
+    LIMIT_BPS.load(Ordering::Relaxed) > 0
+}
+
+/// Waits until `n` bytes may be consumed under the current limit.
+async fn throttle(n: usize) {
+    let rate = LIMIT_BPS.load(Ordering::Relaxed) as f64;
+    if rate <= 0.0 {
+        return;
+    }
+    let wait = {
+        let mut b = BUCKET.lock().await;
+        let now = Instant::now();
+        let elapsed = now.duration_since(b.last).as_secs_f64();
+        b.last = now;
+        // Allow at most a quarter second of burst.
+        b.tokens = (b.tokens + elapsed * rate).min(rate * 0.25);
+        b.tokens -= n as f64;
+        if b.tokens < 0.0 { -b.tokens / rate } else { 0.0 }
+    };
+    if wait > 0.0 {
+        tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+    }
+}
 
 #[derive(Clone)]
 pub struct Job {
@@ -53,11 +100,21 @@ fn is_valid(path: &Path, sha1: &Option<String>, size: Option<u64>) -> bool {
     }
 }
 
+/// Reads the body chunk by chunk so the speed limit applies while downloading.
+async fn read_body(mut resp: reqwest::Response) -> Result<Vec<u8>, reqwest::Error> {
+    let mut out = Vec::with_capacity(resp.content_length().unwrap_or(0) as usize);
+    while let Some(chunk) = resp.chunk().await? {
+        throttle(chunk.len()).await;
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
+}
+
 async fn fetch_one(http: &Client, job: &Job) -> AppResult<()> {
     let mut last_err = String::new();
     for _ in 0..RETRIES {
         match http.get(&job.url).send().await.and_then(|r| r.error_for_status()) {
-            Ok(resp) => match resp.bytes().await {
+            Ok(resp) => match read_body(resp).await {
                 Ok(bytes) => {
                     if let Some(expected) = &job.sha1 {
                         let got = sha1_hex(&bytes);
@@ -109,7 +166,7 @@ pub async fn run(app: &AppHandle, http: &Client, stage: &str, jobs: Vec<Job>) ->
                 r
             }
         })
-        .buffer_unordered(PARALLEL)
+        .buffer_unordered(if limited() { PARALLEL_LIMITED } else { PARALLEL })
         .collect()
         .await;
 

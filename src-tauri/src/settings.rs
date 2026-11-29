@@ -12,11 +12,13 @@ pub struct Settings {
     pub data_dir: Option<String>,
     pub ram_mb: u32,
     pub extra_jvm_args: String,
+    /// Download speed limit in KB/s (0 = unlimited).
+    pub download_limit_kbps: u32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { data_dir: None, ram_mb: 4096, extra_jvm_args: String::new() }
+        Settings { data_dir: None, ram_mb: 4096, extra_jvm_args: String::new(), download_limit_kbps: 0 }
     }
 }
 

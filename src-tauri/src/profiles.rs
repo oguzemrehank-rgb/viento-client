@@ -169,6 +169,13 @@ impl ProfileStore {
         Ok(p)
     }
 
+    pub fn set_loader_version(&mut self, id: &str, v: &str) -> AppResult<()> {
+        if let Some(p) = self.list.iter_mut().find(|p| p.id == id) {
+            p.loader_version = Some(v.to_string());
+        }
+        self.save()
+    }
+
     pub fn touch_played(&mut self, id: &str) -> AppResult<()> {
         if let Some(p) = self.list.iter_mut().find(|p| p.id == id) {
             p.last_played = Some(now());
