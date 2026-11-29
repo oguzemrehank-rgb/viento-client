@@ -1,9 +1,12 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, X } from "lucide-react";
+import { useAccounts } from "../lib/accounts";
+import { SkinHead } from "./SkinHead";
 
 const win = () => getCurrentWindow();
 
 export function TitleBar() {
+  const { active } = useAccounts();
   return (
     <div
       data-tauri-drag-region
@@ -14,7 +17,15 @@ export function TitleBar() {
         <span data-tauri-drag-region>Viento</span>
         <span data-tauri-drag-region className="text-muted font-normal">Client</span>
       </div>
-      <div className="flex h-full">
+      <div className="flex h-full items-center">
+        {active && (
+          <div data-tauri-drag-region className="flex items-center gap-2 mr-3 text-xs text-muted">
+            <SkinHead url={active.skin_url} name={active.name} size={18} />
+            <span data-tauri-drag-region className="text-text font-medium">
+              {active.name}
+            </span>
+          </div>
+        )}
         <button onClick={() => win().minimize()} className="w-11 h-full grid place-items-center text-muted hover:bg-panel-2 hover:text-text">
           <Minus size={15} />
         </button>

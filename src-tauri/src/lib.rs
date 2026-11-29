@@ -7,6 +7,7 @@ mod dpapi;
 mod error;
 mod launch;
 mod loaders;
+mod modrinth;
 mod mojang;
 mod profiles;
 mod settings;
@@ -285,6 +286,81 @@ async fn install_with_loader(
     }
 }
 
+// ------------------------------------------------------------ Modrinth content
+
+async fn profile_and_dir(state: &AppState, id: &str) -> AppResult<(profiles::Profile, PathBuf)> {
+    let store = state.profiles().await;
+    let p = store.get(id)?.clone();
+    let dir = store.dir(id);
+    Ok((p, dir))
+}
+
+#[tauri::command]
+async fn mr_search(
+    state: State<'_, AppState>,
+    profile_id: String,
+    query: String,
+    kind: String,
+    index: String,
+    offset: u32,
+) -> AppResult<modrinth::SearchResult> {
+    let (p, _) = profile_and_dir(&state, &profile_id).await?;
+    modrinth::search(&state.http, &query, &kind, &p.mc_version, &p.loader, &index, offset).await
+}
+
+#[tauri::command]
+async fn mr_versions(state: State<'_, AppState>, profile_id: String, project_id: String, kind: String) -> AppResult<Vec<modrinth::Version>> {
+    let (p, _) = profile_and_dir(&state, &profile_id).await?;
+    modrinth::compatible_versions(&state.http, &project_id, &kind, &p.mc_version, &p.loader).await
+}
+
+#[tauri::command]
+async fn mr_install(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+    project_id: String,
+    version_id: Option<String>,
+    kind: String,
+) -> AppResult<Vec<String>> {
+    let (p, dir) = profile_and_dir(&state, &profile_id).await?;
+    if kind == "mod" && p.loader == "vanilla" {
+        return Err(AppError::Other("vanilla profiles cannot load mods; pick Fabric, Quilt, NeoForge or Forge".into()));
+    }
+    modrinth::install(&app, &state.http, &dir, &kind, &p.mc_version, &p.loader, &project_id, version_id.as_deref()).await
+}
+
+#[tauri::command]
+async fn list_content(state: State<'_, AppState>, profile_id: String, with_updates: bool) -> AppResult<Vec<modrinth::InstalledFile>> {
+    let (p, dir) = profile_and_dir(&state, &profile_id).await?;
+    modrinth::list_installed(&state.http, &dir, &p.mc_version, &p.loader, with_updates).await
+}
+
+#[tauri::command]
+async fn set_content_enabled(state: State<'_, AppState>, profile_id: String, kind: String, file_name: String, enabled: bool) -> AppResult<()> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    modrinth::set_enabled(&dir, &kind, &file_name, enabled)
+}
+
+#[tauri::command]
+async fn remove_content(state: State<'_, AppState>, profile_id: String, kind: String, file_name: String) -> AppResult<()> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    modrinth::remove(&dir, &kind, &file_name)
+}
+
+#[tauri::command]
+async fn update_content(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+    kind: String,
+    file_name: String,
+    version_id: String,
+) -> AppResult<String> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    modrinth::update_file(&app, &state.http, &dir, &kind, &file_name, &version_id).await
+}
+
 #[tauri::command]
 async fn list_loader_versions(state: State<'_, AppState>, loader: String, mc: String) -> AppResult<Vec<loaders::LoaderVersion>> {
     loaders::list_versions(&state.http, &loader, &mc).await
@@ -334,6 +410,41 @@ async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: Stri
     let _g = state.profiles_lock.lock().await;
     state.profiles().await.touch_played(&p.id)?;
     Ok(pid)
+}
+
+/// Dev-only: Modrinth round trip in a throwaway folder (install with dependencies, list, disable, remove).
+#[cfg(debug_assertions)]
+fn selftest_modrinth(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let dir = state.layout().await.root.join("selftest-modrinth");
+        let _ = std::fs::remove_dir_all(&dir);
+        let r: AppResult<()> = async {
+            let hits = modrinth::search(&state.http, "mod menu", "mod", "1.21.4", "fabric", "relevance", 0).await?;
+            println!("search hits: {} (first: {})", hits.total_hits, hits.hits.first().map(|h| h.title.as_str()).unwrap_or("-"));
+            let names = modrinth::install(&app, &state.http, &dir, "mod", "1.21.4", "fabric", "mOgUt4GM", None).await?;
+            println!("installed: {names:?}");
+            let list = modrinth::list_installed(&state.http, &dir, "1.21.4", "fabric", true).await?;
+            for f in &list {
+                println!("  {} | {:?} | {:?} | update={:?}", f.file_name, f.title, f.version_number, f.update.as_ref().map(|u| &u.version_number));
+            }
+            let first = &list[0];
+            modrinth::set_enabled(&dir, "mod", &first.file_name, false)?;
+            let after = modrinth::list_installed(&state.http, &dir, "1.21.4", "fabric", false).await?;
+            println!("disabled ok: {}", after.iter().any(|f| !f.enabled && f.title == first.title));
+            let disabled = after.iter().find(|f| !f.enabled).unwrap();
+            modrinth::remove(&dir, "mod", &disabled.file_name)?;
+            println!("remaining after remove: {}", modrinth::list_installed(&state.http, &dir, "1.21.4", "fabric", false).await?.len());
+            Ok(())
+        }
+        .await;
+        match r {
+            Ok(()) => println!("SELFTEST MODRINTH OK"),
+            Err(e) => println!("SELFTEST MODRINTH FAILED: {e}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        app.exit(0);
+    });
 }
 
 /// Dev-only: installs a version, builds the launch command (without starting the game) and exits.
@@ -415,7 +526,12 @@ pub fn run() {
             });
             // The window starts hidden (no white flash). Self-tests keep it hidden so
             // they never steal focus from other apps.
-            let headless = cfg!(debug_assertions) && std::env::var("VIENTO_SELFTEST_INSTALL").is_ok();
+            let headless = cfg!(debug_assertions)
+                && (std::env::var("VIENTO_SELFTEST_INSTALL").is_ok() || std::env::var("VIENTO_SELFTEST_MODRINTH").is_ok());
+            #[cfg(debug_assertions)]
+            if std::env::var("VIENTO_SELFTEST_MODRINTH").is_ok() {
+                selftest_modrinth(app.handle().clone());
+            }
             if !headless {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.show();
@@ -446,6 +562,13 @@ pub fn run() {
             open_profile_folder,
             install_profile,
             list_loader_versions,
+            mr_search,
+            mr_versions,
+            mr_install,
+            list_content,
+            set_content_enabled,
+            remove_content,
+            update_content,
             launch_game
         ])
         .run(tauri::generate_context!())
