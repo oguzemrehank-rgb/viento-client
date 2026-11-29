@@ -2,17 +2,22 @@
 
 A free, open-source desktop launcher for **Minecraft: Java Edition**, built with Tauri 2 (Rust + React).
 
-> **Status:** early development. No downloadable release yet.
+> **Status:** early development. No downloadable release yet. Minecraft sign-in starts working once Mojang approves the app.
 
-## Planned features
+## Features
 
-- **Microsoft account sign-in** (Microsoft OAuth -> Xbox Live -> XSTS -> Minecraft Services), multiple accounts
+- **Microsoft account sign-in** (Microsoft OAuth -> Xbox Live -> XSTS -> Minecraft Services), multiple accounts, player head and name in the title bar
 - **Ownership check** before every launch - there is no offline, cracked or demo mode
-- **Profiles:** separate game versions, mod loaders (Fabric, Quilt, NeoForge, Forge), memory and Java settings, isolated mods/saves/configs
-- **Mod browser inside the launcher:** search and install mods from **Modrinth** and **CurseForge** (official APIs), automatic dependency resolution and update checks
-- **Modpacks:** import/export `.mrpack` and CurseForge packs
-- Automatic Java runtime download, live game log, crash report viewer
-- English and Turkish interface
+- **Profiles:** vanilla, Fabric and Quilt; separate versions, mods, worlds and settings; duplicate, import/export
+- **Mod browser:** Modrinth search with automatic dependencies, updates, enable/disable; resource packs, shaders, **datapacks** (installed per world, with an automatic world backup first) and **modpacks**; CurseForge support switches on when an API key is configured
+- **Light / Normal performance mode:** Light adds well-known optimization mods and lowers heavy video settings; switching back removes only what Viento added
+- **Viento HUD** (own Fabric mod, 1.21.4): FPS, CPS, keystrokes, coordinates, armor, potion effects, speed, ping, clock, zoom, toggle sprint, module menu (Right Shift) and drag-and-drop HUD editor
+- **Servers:** live status (players, ping, MOTD) and one-click join
+- **Worlds:** list, size, backups
+- Automatic Java download (8 / 21 / 25) from Mojang, SHA1-verified parallel downloads, download speed limit, game log and crash report summary
+- Turkish and English interface, 2.7 MB installer
+
+Planned: NeoForge/Forge, Discord Rich Presence, launcher auto-update. See [docs/COMPARISON.md](docs/COMPARISON.md).
 
 ## How sign-in and data work
 
