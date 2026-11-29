@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AccountsProvider } from "./lib/accounts";
 import { Sidebar, type Page } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { AccountsPage } from "./pages/Accounts";
@@ -11,12 +12,13 @@ export default function App() {
   const [page, setPage] = useState<Page>("home");
 
   return (
+    <AccountsProvider>
     <div className="h-full flex flex-col">
       <TitleBar />
       <div className="flex-1 flex min-h-0">
         <Sidebar page={page} onChange={setPage} />
         <main className="flex-1 min-w-0 overflow-y-auto">
-          {page === "home" && <HomePage />}
+          {page === "home" && <HomePage onAccounts={() => setPage("accounts")} />}
           {page === "profiles" && <ProfilesPage />}
           {page === "mods" && <ModsPage />}
           {page === "accounts" && <AccountsPage />}
@@ -24,5 +26,6 @@ export default function App() {
         </main>
       </div>
     </div>
+    </AccountsProvider>
   );
 }

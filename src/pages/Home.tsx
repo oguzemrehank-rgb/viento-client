@@ -2,8 +2,11 @@ import { ChevronDown, Play } from "lucide-react";
 import { useState } from "react";
 import { loaderLabel, profiles, type Profile } from "../data/mock";
 import { tr } from "../i18n/tr";
+import { useAccounts } from "../lib/accounts";
+import { SkinHead } from "../components/SkinHead";
 
-export function HomePage() {
+export function HomePage({ onAccounts }: { onAccounts: () => void }) {
+  const { active } = useAccounts();
   const [selected, setSelected] = useState<Profile>(profiles[0]);
   const [open, setOpen] = useState(false);
 
@@ -60,7 +63,16 @@ export function HomePage() {
               )}
             </div>
           </div>
-          <p className="text-xs text-warn">{tr.home.noAccount}</p>
+          {active ? (
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <SkinHead url={active.skin_url} name={active.name} size={20} />
+              {active.name}
+            </div>
+          ) : (
+            <button onClick={onAccounts} className="self-start text-xs text-warn hover:underline">
+              {tr.home.noAccount}
+            </button>
+          )}
         </div>
       </section>
 

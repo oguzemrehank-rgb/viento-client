@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Home, Layers, Package, Settings, UserCircle2 } from "lucide-react";
 import type { ComponentType } from "react";
 import { tr } from "../i18n/tr";
+import { useAccounts } from "../lib/accounts";
+import { SkinHead } from "./SkinHead";
 
 export type Page = "home" | "profiles" | "mods" | "accounts" | "settings";
 
@@ -12,6 +14,7 @@ const items: { id: Page; icon: ComponentType<{ size?: number }>; label: string }
 ];
 
 export function Sidebar({ page, onChange }: { page: Page; onChange: (p: Page) => void }) {
+  const { active } = useAccounts();
   return (
     <nav className="w-[76px] shrink-0 bg-bg border-r border-line flex flex-col items-center py-3 gap-1">
       {items.map((it) => (
@@ -23,8 +26,8 @@ export function Sidebar({ page, onChange }: { page: Page; onChange: (p: Page) =>
       <NavButton active={page === "settings"} label={tr.nav.settings} onClick={() => onChange("settings")}>
         <Settings size={21} />
       </NavButton>
-      <NavButton active={page === "accounts"} label={tr.nav.accounts} onClick={() => onChange("accounts")}>
-        <UserCircle2 size={23} />
+      <NavButton active={page === "accounts"} label={active?.name ?? tr.nav.accounts} onClick={() => onChange("accounts")}>
+        {active ? <SkinHead url={active.skin_url} name={active.name} size={24} /> : <UserCircle2 size={23} />}
       </NavButton>
     </nav>
   );
