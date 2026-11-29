@@ -17,6 +17,7 @@ interface SettingsData {
   data_dir: string | null;
   ram_mb: number;
   extra_jvm_args: string;
+  download_limit_kbps: number;
 }
 interface SettingsView {
   settings: SettingsData;
@@ -30,6 +31,7 @@ export function SettingsPage() {
   const [dataDir, setDataDir] = useState("");
   const [ram, setRam] = useState(4096);
   const [jvmArgs, setJvmArgs] = useState("");
+  const [limit, setLimit] = useState(0);
   const [saved, setSaved] = useState(false);
 
   const apply = (v: SettingsView) => {
@@ -37,6 +39,7 @@ export function SettingsPage() {
     setDataDir(v.settings.data_dir ?? "");
     setRam(v.settings.ram_mb);
     setJvmArgs(v.settings.extra_jvm_args);
+    setLimit(v.settings.download_limit_kbps ?? 0);
   };
 
   useEffect(() => {
@@ -46,7 +49,12 @@ export function SettingsPage() {
   }, []);
 
   const save = async () => {
-    const settings: SettingsData = { data_dir: dataDir.trim() || null, ram_mb: ram, extra_jvm_args: jvmArgs };
+    const settings: SettingsData = {
+      data_dir: dataDir.trim() || null,
+      ram_mb: ram,
+      extra_jvm_args: jvmArgs,
+      download_limit_kbps: limit,
+    };
     apply(await invoke<SettingsView>("save_settings", { settings }));
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -77,6 +85,26 @@ export function SettingsPage() {
           <p className="text-[11px] text-muted">
             {tr.settings.dataDirNow}: <code>{view?.data_dir ?? "-"}</code>
           </p>
+        </div>
+        <div className="py-3 space-y-2">
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-muted">{tr.settings.downloadLimit}</span>
+            <span>{limit === 0 ? tr.settings.unlimited : `${limit} KB/s`}</span>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {[0, 256, 512, 1024, 2048, 5120].map((v) => (
+              <button
+                key={v}
+                onClick={() => setLimit(v)}
+                className={`h-8 px-3 rounded-lg text-xs border ${
+                  limit === v ? "border-accent bg-accent/15 text-text" : "border-line bg-panel-2 text-muted hover:text-text"
+                }`}
+              >
+                {v === 0 ? tr.settings.unlimited : v >= 1024 ? `${v / 1024} MB/s` : `${v} KB/s`}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-muted">{tr.settings.downloadLimitHint}</p>
         </div>
       </Section>
 
