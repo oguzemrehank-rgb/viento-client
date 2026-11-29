@@ -15,6 +15,14 @@ interface AppInfo {
   contact: string;
 }
 
+function currentLang(): string {
+  try {
+    return localStorage.getItem("viento.lang") ?? "tr";
+  } catch {
+    return "tr";
+  }
+}
+
 interface SettingsData {
   data_dir: string | null;
   ram_mb: number;
@@ -90,9 +98,20 @@ export function SettingsPage() {
 
       <Section title={tr.settings.general}>
         <Row label={tr.settings.language}>
-          <select className="h-9 px-3 rounded-lg bg-panel-2 border border-line text-sm outline-none">
-            <option>Türkçe</option>
-            <option>English</option>
+          <select
+            defaultValue={currentLang()}
+            onChange={(e) => {
+              try {
+                localStorage.setItem("viento.lang", e.target.value);
+              } catch {
+                /* ignore */
+              }
+              window.location.reload();
+            }}
+            className="h-9 px-3 rounded-lg bg-panel-2 border border-line text-sm outline-none"
+          >
+            <option value="tr">Türkçe</option>
+            <option value="en">English</option>
           </select>
         </Row>
         <div className="py-3 space-y-2">

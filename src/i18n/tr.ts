@@ -1,5 +1,6 @@
+import { en } from "./en";
 // Turkish UI strings (user-facing, UTF-8).
-export const tr = {
+const trStrings = {
   nav: {
     home: "Ana Sayfa",
     profiles: "Profiller",
@@ -21,13 +22,16 @@ export const tr = {
     launching: "Başlatılıyor...",
     installed: "Oyun dosyaları hazır.",
     exited: "Oyun kapandı (kod {code}).",
-    vanillaNote: "Bu fazda sadece vanilla kurulur; mod yükleyiciler Faz 5'te.",
+    vanillaNote: "Oyun dosyalarını, Java'yı ve mod yükleyiciyi şimdiden indirir.",
     stages: {
       meta: "Sürüm bilgisi alınıyor",
       java: "Java indiriliyor",
       libraries: "Oyun ve kütüphaneler indiriliyor",
       loader: "Mod yükleyici indiriliyor",
       assets: "Ses ve dokular indiriliyor",
+      mods: "Modlar indiriliyor",
+      modpack: "Modpack indiriliyor",
+      perf: "Performans modu uygulanıyor",
       done: "Tamamlandı",
     } as Record<string, string>,
     log: "Oyun günlüğü",
@@ -231,4 +235,15 @@ export const tr = {
   },
 };
 
-export type Strings = typeof tr;
+export type Strings = typeof trStrings;
+
+function pickLanguage(): string {
+  try {
+    return localStorage.getItem("viento.lang") ?? "tr";
+  } catch {
+    return "tr";
+  }
+}
+
+/** Active UI strings (Turkish by default, English when chosen in Settings). */
+export const tr: Strings = pickLanguage() === "en" ? en : trStrings;
