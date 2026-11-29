@@ -6,6 +6,7 @@ mod curseforge;
 mod download;
 mod dpapi;
 mod error;
+mod forge;
 mod hud;
 mod launch;
 mod loaders;
@@ -290,7 +291,23 @@ async fn install_with_loader(
             let layout = state.layout().await;
             loaders::apply(app, &state.http, &layout, loader, &lv, base).await
         }
-        other => Err(AppError::Other(format!("loader '{other}' is not supported yet"))),
+        "neoforge" | "forge" => {
+            let lv = match loader_version {
+                Some(v) => v,
+                None => {
+                    let v = forge::latest_stable(&state.http, loader, mc).await?;
+                    if let Some(id) = profile_id {
+                        let _g = state.profiles_lock.lock().await;
+                        state.profiles().await.set_loader_version(id, &v)?;
+                    }
+                    v
+                }
+            };
+            let base = do_install(app, state, mc).await?;
+            let layout = state.layout().await;
+            forge::apply(app, &state.http, &layout, loader, &lv, base).await
+        }
+        other => Err(AppError::Other(format!("loader '{other}' is not supported"))),
     }
 }
 
@@ -559,7 +576,10 @@ async fn cf_install(
 
 #[tauri::command]
 async fn list_loader_versions(state: State<'_, AppState>, loader: String, mc: String) -> AppResult<Vec<loaders::LoaderVersion>> {
-    loaders::list_versions(&state.http, &loader, &mc).await
+    match loader.as_str() {
+        "neoforge" | "forge" => forge::list_versions(&state.http, &loader, &mc).await,
+        _ => loaders::list_versions(&state.http, &loader, &mc).await,
+    }
 }
 
 #[tauri::command]

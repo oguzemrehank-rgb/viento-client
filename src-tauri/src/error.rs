@@ -62,7 +62,15 @@ impl Serialize for AppError {
 
 impl From<reqwest::Error> for AppError {
     fn from(e: reqwest::Error) -> Self {
-        AppError::Network(e.to_string())
+        // Include the cause chain (TLS, DNS, connection reset...) for useful messages.
+        let mut msg = e.to_string();
+        let mut src = std::error::Error::source(&e);
+        while let Some(s) = src {
+            msg.push_str(": ");
+            msg.push_str(&s.to_string());
+            src = s.source();
+        }
+        AppError::Network(msg)
     }
 }
 

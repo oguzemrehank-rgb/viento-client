@@ -11,7 +11,7 @@ interface McVersion {
 }
 
 /** Loaders that are implemented in the backend so far. */
-export const SUPPORTED_LOADERS: Loader[] = ["vanilla", "fabric", "quilt"];
+export const SUPPORTED_LOADERS: Loader[] = ["vanilla", "fabric", "quilt", "neoforge", "forge"];
 
 interface LoaderVersion {
   version: string;

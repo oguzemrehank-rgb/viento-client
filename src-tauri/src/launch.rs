@@ -74,7 +74,9 @@ pub fn build_command(
     }
 
     let mut cp: Vec<String> = inst.libs.classpath.iter().map(|(_, p)| p.to_string_lossy().into_owned()).collect();
-    cp.push(layout.version_jar(&v.id).to_string_lossy().into_owned());
+    if !inst.skip_client_jar {
+        cp.push(layout.version_jar(&v.id).to_string_lossy().into_owned());
+    }
 
     let s = |p: &PathBuf| p.to_string_lossy().into_owned();
     let mut vars: HashMap<&str, String> = HashMap::new();

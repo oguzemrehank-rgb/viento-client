@@ -36,3 +36,5 @@ client-mod/.gradle-home/
 client-mod/.tmp/
 client-mod/build/
 client-mod/run/
+CLAUDE.md
+.secrets/

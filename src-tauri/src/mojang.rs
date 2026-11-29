@@ -354,6 +354,8 @@ async fn install_java(app: &AppHandle, http: &Client, layout: &Layout, component
 pub struct Installed {
     /// Id passed as --version (vanilla id, or the loader profile id).
     pub launch_id: String,
+    /// NeoForge/Forge use a patched client from libraries instead of the vanilla jar.
+    pub skip_client_jar: bool,
     pub version: VersionJson,
     pub java: PathBuf,
     pub libs: ResolvedLibs,
@@ -452,5 +454,5 @@ pub async fn install_version(app: &AppHandle, http: &Client, layout: &Layout, id
     }
 
     download::emit(app, "done", 1, 1);
-    Ok(Installed { launch_id: v.id.clone(), version: v, java, libs })
+    Ok(Installed { launch_id: v.id.clone(), skip_client_jar: false, version: v, java, libs })
 }
