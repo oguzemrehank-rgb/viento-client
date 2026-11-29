@@ -71,6 +71,18 @@ export function ModsPage() {
   const [worlds, setWorlds] = useState<string[]>([]);
   const [world, setWorld] = useState<string>("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [connectorOk, setConnectorOk] = useState(false);
+  const [withFabric, setWithFabric] = useState(false);
+
+  // NeoForge profiles can run many Fabric mods through Sinytra Connector (when it supports the version).
+  useEffect(() => {
+    setWithFabric(false);
+    setConnectorOk(false);
+    if (!selected || selected.loader !== "neoforge" || !isTauri()) return;
+    invoke<boolean>("connector_available", { profileId: selected.id })
+      .then(setConnectorOk)
+      .catch(() => setConnectorOk(false));
+  }, [selected]);
 
   const profileId = selected?.id;
   const vanillaMods = selected?.loader === "vanilla" && kind === "mod";
@@ -134,6 +146,7 @@ export function ModsPage() {
                 kind,
                 index: sort,
                 offset,
+                withFabric: withFabric && kind === "mod",
               });
         setHits((h) => (offset === 0 ? r.hits : [...h, ...r.hits]));
         setTotal(r.total_hits);
@@ -143,7 +156,7 @@ export function ModsPage() {
         setLoading(false);
       }
     },
-    [profileId, query, kind, sort, vanillaMods, source, cfReady],
+    [profileId, query, kind, sort, vanillaMods, source, cfReady, withFabric],
   );
 
   // Debounced search when inputs change.
@@ -184,7 +197,14 @@ export function ModsPage() {
         const r = await invoke<CfInstallResult>("cf_install", { profileId, modId: Number(h.project_id.slice(3)), kind });
         setManual(r.manual);
       } else {
-        await invoke("mr_install", { profileId, projectId: h.project_id, versionId: null, kind, world: worldArg });
+        await invoke("mr_install", {
+          profileId,
+          projectId: h.project_id,
+          versionId: null,
+          kind,
+          world: worldArg,
+          withFabric: withFabric && kind === "mod" && needsConnector(h),
+        });
         if (kind === "datapack") setNotice(tr.mods.datapackDone.replace("{world}", world));
       }
       await loadInstalled(false);
@@ -220,6 +240,10 @@ export function ModsPage() {
   const updateAll = async () => {
     for (const i of installed.filter((x) => x.update)) await updateFile(i);
   };
+
+  /** Fabric-only mod shown on a NeoForge profile: needs Sinytra Connector. */
+  const needsConnector = (h: Hit) =>
+    selected?.loader === "neoforge" && h.display_categories.includes("fabric") && !h.display_categories.includes("neoforge");
 
   const shownInstalled = installed.filter((i) => i.kind === kind);
   const updates = installed.filter((i) => i.update).length;
@@ -280,6 +304,18 @@ export function ModsPage() {
       </div>
 
       {vanillaMods && <p className="mt-4 text-xs text-warn">{tr.mods.vanillaWarn}</p>}
+      {selected?.loader === "neoforge" && kind === "mod" && tab === "discover" && (
+        <label className={`mt-3 flex items-start gap-2 text-xs ${connectorOk ? "text-muted" : "text-muted/50"}`}>
+          <input
+            type="checkbox"
+            disabled={!connectorOk}
+            checked={withFabric}
+            onChange={(e) => setWithFabric(e.target.checked)}
+            className="mt-0.5 accent-[#3ec5e8]"
+          />
+          <span>{connectorOk ? tr.mods.connector : tr.mods.connectorUnavailable}</span>
+        </label>
+      )}
       {needsWorld && <p className="mt-3 text-xs text-muted">{tr.mods.datapackSafety}</p>}
       {kind === "modpack" && <p className="mt-3 text-xs text-muted">{tr.mods.modpackHint}</p>}
       {notice && <p className="mt-3 text-xs text-good">{notice}</p>}
@@ -364,6 +400,9 @@ export function ModsPage() {
                         {h.title}
                       </button>
                       <span className="text-xs text-muted truncate">{tr.mods.by} {h.author}</span>
+                      {withFabric && needsConnector(h) && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-warn/15 text-warn shrink-0">{tr.mods.viaConnector}</span>
+                      )}
                     </div>
                     <p className="text-xs text-muted truncate mt-0.5">{h.description}</p>
                     <p className="text-[11px] text-muted/70 mt-1">

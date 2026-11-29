@@ -361,9 +361,30 @@ async fn mr_search(
     kind: String,
     index: String,
     offset: u32,
+    with_fabric: Option<bool>,
 ) -> AppResult<modrinth::SearchResult> {
     let (p, _) = profile_and_dir(&state, &profile_id).await?;
-    modrinth::search(&state.http, &query, &kind, &p.mc_version, &p.loader, &index, offset).await
+    let loader = effective_loader(&p.loader, with_fabric);
+    modrinth::search(&state.http, &query, &kind, &p.mc_version, &loader, &index, offset).await
+}
+
+/// "neoforge+fabric" when the player asked to see Fabric mods on a NeoForge profile (Sinytra Connector).
+fn effective_loader(loader: &str, with_fabric: Option<bool>) -> String {
+    if loader == "neoforge" && with_fabric == Some(true) {
+        "neoforge+fabric".into()
+    } else {
+        loader.into()
+    }
+}
+
+/// Sinytra Connector exists for this NeoForge profile's game version.
+#[tauri::command]
+async fn connector_available(state: State<'_, AppState>, profile_id: String) -> AppResult<bool> {
+    let (p, _) = profile_and_dir(&state, &profile_id).await?;
+    if p.loader != "neoforge" {
+        return Ok(false);
+    }
+    Ok(!modrinth::compatible_versions(&state.http, "connector", "mod", &p.mc_version, "neoforge").await?.is_empty())
 }
 
 #[tauri::command]
@@ -381,12 +402,29 @@ async fn mr_install(
     version_id: Option<String>,
     kind: String,
     world: Option<String>,
+    with_fabric: Option<bool>,
 ) -> AppResult<Vec<String>> {
     let (p, dir) = profile_and_dir(&state, &profile_id).await?;
     if kind == "mod" && p.loader == "vanilla" {
         return Err(AppError::Other("vanilla profiles cannot load mods; pick Fabric, Quilt, NeoForge or Forge".into()));
     }
     let base = content_base(&dir, &kind, world.as_deref())?;
+    let loader = effective_loader(&p.loader, with_fabric);
+    if loader == "neoforge+fabric" && kind == "mod" {
+        // Make sure Sinytra Connector and Forgified Fabric API are present first.
+        let present: Vec<String> = modrinth::list_installed(&state.http, &dir, &p.mc_version, "neoforge", false)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|f| f.project_id)
+            .collect();
+        for id in ["u58R1TMW", "Aqlf1Shp"] {
+            if !present.iter().any(|x| x == id) {
+                modrinth::install(&app, &state.http, &dir, "mod", &p.mc_version, "neoforge", id, None).await?;
+            }
+        }
+        return modrinth::install(&app, &state.http, &dir, "mod", &p.mc_version, &loader, &project_id, version_id.as_deref()).await;
+    }
     if kind == "datapack" {
         // Safety: back up the world first, and only accept real datapacks.
         let w = world.clone().unwrap_or_default();
@@ -959,6 +997,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let config = app.path().app_config_dir()?;
             let app_data = app.path().app_data_dir()?;
@@ -1046,6 +1086,7 @@ pub fn run() {
             backup_world,
             list_loader_versions,
             mr_search,
+            connector_available,
             list_worlds,
             mr_versions,
             mr_install,

@@ -114,6 +114,8 @@ fn compatible_loaders(loader: &str) -> Vec<&'static str> {
         "fabric" => vec!["fabric"],
         "quilt" => vec!["quilt", "fabric"],
         "neoforge" => vec!["neoforge"],
+        // Fabric mods on NeoForge through Sinytra Connector.
+        "neoforge+fabric" => vec!["neoforge", "fabric"],
         "forge" => vec!["forge"],
         _ => vec![],
     }
@@ -255,6 +257,11 @@ pub async fn install(
         names.push(file.filename.clone());
         if kind == "mod" {
             for d in v.dependencies.iter().filter(|d| d.dependency_type == "required") {
+                // On NeoForge + Connector, Fabric API is replaced by Forgified Fabric API.
+                if loader == "neoforge+fabric" && d.project_id.as_deref() == Some("P7dR8mSH") {
+                    queue.push(("Aqlf1Shp".to_string(), None));
+                    continue;
+                }
                 if let Some(dp) = &d.project_id {
                     queue.push((dp.clone(), d.version_id.clone()));
                 } else if let Some(dv) = &d.version_id {

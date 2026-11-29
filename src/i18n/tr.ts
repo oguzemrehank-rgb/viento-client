@@ -92,6 +92,10 @@ const trStrings = {
     kindShader: "Shader",
     kindDatapack: "Datapack",
     suggested: "Önerilenler",
+    connector:
+      "Fabric modlarını da göster (Sinytra Connector ile). Fabric'e özel modlar \"Connector ile\" etiketiyle görünür; kurarken Connector ve Forgified Fabric API otomatik eklenir. Her mod çalışmayabilir.",
+    connectorUnavailable: "Fabric modları için Sinytra Connector bu oyun sürümünü henüz desteklemiyor.",
+    viaConnector: "Connector ile",
     kindModpack: "Modpack",
     world: "Dünya",
     noWorlds: "Bu profilde dünya yok",
@@ -227,6 +231,11 @@ const trStrings = {
       "Mod değişince sadece Hafif/Normal farkı uygulanır: Viento'nun eklediği optimizasyon modları eklenir/kaldırılır ve değiştirdiği grafik ayarları geri alınır. Senin kurduğun modlara, dünyalarına ve kendi değiştirdiğin ayarlara dokunulmaz.",
     applying: "Profillere uygulanıyor...",
     applied: "Tüm profillere uygulandı.",
+  },
+  update: {
+    available: "Viento Client {v} hazır.",
+    install: "Güncelle ve yeniden başlat",
+    failed: "Güncelleme başarısız",
   },
   common: {
     soon: "Yakında",

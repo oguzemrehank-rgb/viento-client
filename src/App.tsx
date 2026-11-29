@@ -10,6 +10,7 @@ import { ModsPage } from "./pages/Mods";
 import { ProfilesPage } from "./pages/Profiles";
 import { SettingsPage } from "./pages/Settings";
 import { FirstRunPerf } from "./components/PerfModePicker";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { ServersPage } from "./pages/Servers";
 import { WorldsPage } from "./pages/Worlds";
 
@@ -22,6 +23,7 @@ export default function App() {
         <GameProvider>
           <div className="h-full flex flex-col">
             <TitleBar />
+            <UpdateBanner />
             <div className="flex-1 flex min-h-0">
               <Sidebar page={page} onChange={setPage} />
               <main className="flex-1 min-w-0 overflow-y-auto">

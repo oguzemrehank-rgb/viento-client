@@ -1,46 +1,62 @@
 {
-  "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Viento Client",
-  "version": "0.1.0",
-  "identifier": "gg.viento.client",
-  "build": {
-    "beforeDevCommand": "npm run dev",
-    "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
-  },
-  "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "Viento Client",
-        "width": 1180,
-        "height": 720,
-        "minWidth": 960,
-        "minHeight": 600,
-        "center": true,
-        "decorations": false,
-        "resizable": true,
-        "visible": false
-      }
-    ],
-    "security": {
-      "csp": null
-    }
-  },
-  "bundle": {
-    "active": true,
-    "targets": ["nsis"],
-    "publisher": "Yokedicibler",
-    "shortDescription": "Viento Client",
-    "copyright": "MIT License. Not an official Minecraft product.",
-    "resources": ["resources/viento-hud.jar"],
-    "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
-    ]
-  }
+    "$schema":  "https://schema.tauri.app/config/2",
+    "productName":  "Viento Client",
+    "version":  "0.1.0",
+    "identifier":  "gg.viento.client",
+    "build":  {
+                  "beforeDevCommand":  "npm run dev",
+                  "devUrl":  "http://localhost:1420",
+                  "beforeBuildCommand":  "npm run build",
+                  "frontendDist":  "../dist"
+              },
+    "app":  {
+                "windows":  [
+                                {
+                                    "label":  "main",
+                                    "title":  "Viento Client",
+                                    "width":  1180,
+                                    "height":  720,
+                                    "minWidth":  960,
+                                    "minHeight":  600,
+                                    "center":  true,
+                                    "decorations":  false,
+                                    "resizable":  true,
+                                    "visible":  false
+                                }
+                            ],
+                "security":  {
+                                 "csp":  null
+                             }
+            },
+    "bundle":  {
+                   "active":  true,
+                   "targets":  [
+                                   "nsis"
+                               ],
+                   "publisher":  "Yokedicibler",
+                   "shortDescription":  "Viento Client",
+                   "copyright":  "MIT License. Not an official Minecraft product.",
+                   "resources":  [
+                                     "resources/viento-hud.jar"
+                                 ],
+                   "icon":  [
+                                "icons/32x32.png",
+                                "icons/128x128.png",
+                                "icons/128x128@2x.png",
+                                "icons/icon.icns",
+                                "icons/icon.ico"
+                            ],
+                   "createUpdaterArtifacts":  true
+               },
+    "plugins":  {
+                    "updater":  {
+                                    "pubkey":  "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE3REFFNEU0QzVFQjgwRTUKUldUbGdPdkY1T1RhcDdmUmJCaUVNYkdrTUVibTJMMkdyMGU1OXhuR3VyblJBZitFUW04ajVOdnIK",
+                                    "endpoints":  [
+                                                      "https://github.com/oguzemrehank-rgb/viento-client/releases/latest/download/latest.json"
+                                                  ],
+                                    "windows":  {
+                                                    "installMode":  "passive"
+                                                }
+                                }
+                }
 }

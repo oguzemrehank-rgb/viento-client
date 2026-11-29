@@ -93,6 +93,10 @@ export const en: Strings = {
     kindShader: "Shaders",
     kindDatapack: "Datapacks",
     suggested: "Suggested",
+    connector:
+      "Also show Fabric mods (via Sinytra Connector). Fabric-only mods get a \"Connector\" tag; Connector and Forgified Fabric API are added automatically. Not every mod will work.",
+    connectorUnavailable: "Sinytra Connector does not support this game version yet.",
+    viaConnector: "via Connector",
     kindModpack: "Modpacks",
     world: "World",
     noWorlds: "No worlds in this profile",
@@ -227,6 +231,11 @@ export const en: Strings = {
       "Switching only applies the Light/Normal difference: optimization mods Viento added are added/removed and the video settings it changed are reverted. Mods you installed, your worlds and settings you changed yourself are not touched.",
     applying: "Applying to profiles...",
     applied: "Applied to all profiles.",
+  },
+  update: {
+    available: "Viento Client {v} is ready.",
+    install: "Update and restart",
+    failed: "Update failed",
   },
   common: {
     soon: "Coming soon",
