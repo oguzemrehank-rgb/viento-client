@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "viento-hud",
+  "version": "${version}",
+  "name": "Viento HUD",
+  "description": "Lightweight HUD modules (FPS, CPS, keystrokes, coordinates, armor, effects, speed, ping, clock) and zoom. Part of Viento Client. Not an official Minecraft product.",
+  "authors": ["Yokedicibler"],
+  "contact": { "email": "vientoclient@gmail.com", "sources": "https://github.com/oguzemrehank-rgb/viento-client" },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["gg.viento.hud.VientoHud"]
+  },
+  "mixins": ["viento-hud.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.4",
+    "fabric-api": "*",
+    "java": ">=21"
+  }
+}

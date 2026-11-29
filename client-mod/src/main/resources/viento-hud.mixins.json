@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "gg.viento.hud.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["GameRendererMixin", "MouseMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
