@@ -1,12 +1,14 @@
-import { Check, Download, Search } from "lucide-react";
+﻿import { Check, Download, Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { formatCount, mods, profiles } from "../data/mock";
+import { formatCount, mods } from "../data/mock";
+import { useProfiles } from "../lib/profiles";
 import { tr } from "../i18n/tr";
 import { PageHeader } from "../components/PageHeader";
 
 type Source = "modrinth" | "curseforge";
 
 export function ModsPage() {
+  const { profiles } = useProfiles();
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<Source>("modrinth");
 
@@ -87,3 +89,4 @@ export function ModsPage() {
     </div>
   );
 }
+

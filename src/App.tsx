@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AccountsProvider } from "./lib/accounts";
 import { GameProvider } from "./lib/game";
+import { ProfilesProvider } from "./lib/profiles";
 import { Sidebar, type Page } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { AccountsPage } from "./pages/Accounts";
@@ -14,21 +15,23 @@ export default function App() {
 
   return (
     <AccountsProvider>
-    <GameProvider>
-    <div className="h-full flex flex-col">
-      <TitleBar />
-      <div className="flex-1 flex min-h-0">
-        <Sidebar page={page} onChange={setPage} />
-        <main className="flex-1 min-w-0 overflow-y-auto">
-          {page === "home" && <HomePage onAccounts={() => setPage("accounts")} />}
-          {page === "profiles" && <ProfilesPage />}
-          {page === "mods" && <ModsPage />}
-          {page === "accounts" && <AccountsPage />}
-          {page === "settings" && <SettingsPage />}
-        </main>
-      </div>
-    </div>
-    </GameProvider>
+      <ProfilesProvider>
+        <GameProvider>
+          <div className="h-full flex flex-col">
+            <TitleBar />
+            <div className="flex-1 flex min-h-0">
+              <Sidebar page={page} onChange={setPage} />
+              <main className="flex-1 min-w-0 overflow-y-auto">
+                {page === "home" && <HomePage onAccounts={() => setPage("accounts")} />}
+                {page === "profiles" && <ProfilesPage onPlay={() => setPage("home")} />}
+                {page === "mods" && <ModsPage />}
+                {page === "accounts" && <AccountsPage />}
+                {page === "settings" && <SettingsPage />}
+              </main>
+            </div>
+          </div>
+        </GameProvider>
+      </ProfilesProvider>
     </AccountsProvider>
   );
 }

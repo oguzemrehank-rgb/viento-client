@@ -7,6 +7,7 @@ mod dpapi;
 mod error;
 mod launch;
 mod mojang;
+mod profiles;
 mod settings;
 
 use accounts::{AccountView, Store};
@@ -34,6 +35,7 @@ struct AppState {
     sessions: Mutex<HashMap<String, Session>>,
     login_running: Mutex<bool>,
     install_running: Mutex<bool>,
+    profiles_lock: Mutex<()>,
 }
 
 impl AppState {
@@ -177,9 +179,85 @@ async fn do_install(app: &tauri::AppHandle, state: &AppState, version: &str) -> 
     r
 }
 
+// ------------------------------------------------------------ profiles
+
+impl AppState {
+    async fn profiles(&self) -> profiles::ProfileStore {
+        let layout = self.layout().await;
+        profiles::ProfileStore::open(&layout.root)
+    }
+}
+
 #[tauri::command]
-async fn install_version(app: tauri::AppHandle, state: State<'_, AppState>, version: String) -> AppResult<()> {
-    do_install(&app, &state, &version).await.map(|_| ())
+async fn list_profiles(state: State<'_, AppState>) -> AppResult<Vec<profiles::ProfileView>> {
+    let _g = state.profiles_lock.lock().await;
+    let mut store = state.profiles().await;
+    if store.list.is_empty() && !store.path.exists() {
+        // First run: one vanilla profile on the latest release.
+        if let Ok(list) = mojang::version_list(&state.http).await {
+            if let Some(latest) = list.iter().find(|v| v.kind == "release") {
+                store.create(profiles::ProfileInput {
+                    name: "Vanilla".into(),
+                    mc_version: latest.id.clone(),
+                    loader: "vanilla".into(),
+                    loader_version: None,
+                    ram_mb: None,
+                    color: "#3ddc97".into(),
+                })?;
+            }
+        }
+    }
+    Ok(store.views())
+}
+
+#[tauri::command]
+async fn create_profile(state: State<'_, AppState>, input: profiles::ProfileInput) -> AppResult<profiles::Profile> {
+    let _g = state.profiles_lock.lock().await;
+    state.profiles().await.create(input)
+}
+
+#[tauri::command]
+async fn update_profile(state: State<'_, AppState>, id: String, input: profiles::ProfileInput) -> AppResult<profiles::Profile> {
+    let _g = state.profiles_lock.lock().await;
+    state.profiles().await.update(&id, input)
+}
+
+#[tauri::command]
+async fn delete_profile(state: State<'_, AppState>, id: String, delete_files: bool) -> AppResult<()> {
+    let _g = state.profiles_lock.lock().await;
+    state.profiles().await.delete(&id, delete_files)
+}
+
+#[tauri::command]
+async fn duplicate_profile(state: State<'_, AppState>, id: String, name: String) -> AppResult<profiles::Profile> {
+    let _g = state.profiles_lock.lock().await;
+    state.profiles().await.duplicate(&id, &name)
+}
+
+#[tauri::command]
+async fn open_profile_folder(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let store = state.profiles().await;
+    store.get(&id)?;
+    let dir = store.dir(&id);
+    std::fs::create_dir_all(&dir).map_err(|e| AppError::Storage(e.to_string()))?;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| AppError::Other(e.to_string()))
+}
+
+/// Installs everything a profile needs (game version + mod loader).
+async fn install_profile_inner(app: &tauri::AppHandle, state: &AppState, p: &profiles::Profile) -> AppResult<mojang::Installed> {
+    if p.loader != "vanilla" {
+        return Err(AppError::Other(format!("loader '{}' is not supported yet", p.loader)));
+    }
+    do_install(app, state, &p.mc_version).await
+}
+
+#[tauri::command]
+async fn install_profile(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
+    let p = state.profiles().await.get(&id)?.clone();
+    install_profile_inner(&app, &state, &p).await.map(|_| ())
 }
 
 /// Returns a valid Minecraft session for the active account, refreshing it silently if needed.
@@ -203,15 +281,23 @@ async fn active_player(app: &tauri::AppHandle, state: &AppState) -> AppResult<la
 }
 
 #[tauri::command]
-async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, version: String, instance: String) -> AppResult<u32> {
+async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> AppResult<u32> {
+    let p = state.profiles().await.get(&id)?.clone();
     // Sign-in and ownership check come first: no game without a verified account.
     let player = active_player(&app, &state).await?;
-    let installed = do_install(&app, &state, &version).await?;
+    let installed = install_profile_inner(&app, &state, &p).await?;
     let layout = state.layout().await;
     let s = state.settings.lock().await.clone();
-    let opts = launch::LaunchOptions { instance, ram_mb: s.ram_mb, extra_jvm_args: s.extra_jvm_args };
+    let opts = launch::LaunchOptions {
+        instance: p.id.clone(),
+        ram_mb: p.ram_mb.unwrap_or(s.ram_mb),
+        extra_jvm_args: s.extra_jvm_args,
+    };
     let (java, args, cwd) = launch::build_command(&layout, &installed, &player, &opts)?;
-    launch::spawn(app, java, args, cwd)
+    let pid = launch::spawn(app, java, args, cwd)?;
+    let _g = state.profiles_lock.lock().await;
+    state.profiles().await.touch_played(&p.id)?;
+    Ok(pid)
 }
 
 /// Dev-only: installs a version, builds the launch command (without starting the game) and exits.
@@ -280,6 +366,7 @@ pub fn run() {
                 sessions: Mutex::new(HashMap::new()),
                 login_running: Mutex::new(false),
                 install_running: Mutex::new(false),
+                profiles_lock: Mutex::new(()),
             });
             #[cfg(debug_assertions)]
             if let Ok(ver) = std::env::var("VIENTO_SELFTEST_INSTALL") {
@@ -297,7 +384,13 @@ pub fn run() {
             get_settings,
             save_settings,
             list_versions,
-            install_version,
+            list_profiles,
+            create_profile,
+            update_profile,
+            delete_profile,
+            duplicate_profile,
+            open_profile_folder,
+            install_profile,
             launch_game
         ])
         .run(tauri::generate_context!())

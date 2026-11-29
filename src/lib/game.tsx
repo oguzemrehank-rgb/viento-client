@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { isTauri, type AppErrorPayload } from "./accounts";
+import { useProfiles } from "./profiles";
 
 export interface InstallProgress {
   stage: string;
@@ -17,8 +18,9 @@ interface GameCtx {
   error: AppErrorPayload | null;
   log: string[];
   lastExit: number | null;
-  install: (version: string) => Promise<void>;
-  play: (version: string, instance: string) => Promise<void>;
+  installedOk: boolean;
+  install: (profileId: string) => Promise<void>;
+  play: (profileId: string) => Promise<void>;
   clearError: () => void;
 }
 
@@ -30,17 +32,19 @@ function toError(e: unknown): AppErrorPayload {
 }
 
 export function GameProvider({ children }: { children: ReactNode }) {
+  const { reload } = useProfiles();
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState<InstallProgress | null>(null);
   const [error, setError] = useState<AppErrorPayload | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [lastExit, setLastExit] = useState<number | null>(null);
+  const [installedOk, setInstalledOk] = useState(false);
 
   useEffect(() => {
     if (!isTauri()) return;
     const subs = [
       listen<InstallProgress>("install-progress", (e) => setProgress(e.payload)),
-      listen<string>("game-log", (e) => setLog((l) => [...l.slice(-499), e.payload])),
+      listen<string>("game-log", (e) => setLog((l) => [...l.slice(-999), e.payload])),
       listen<number>("game-exit", (e) => {
         setLastExit(e.payload);
         setPhase("idle");
@@ -51,11 +55,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const install = async (version: string) => {
+  const install = async (id: string) => {
     setError(null);
+    setInstalledOk(false);
     setPhase("installing");
     try {
-      await invoke("install_version", { version });
+      await invoke("install_profile", { id });
+      setInstalledOk(true);
     } catch (e) {
       setError(toError(e));
     } finally {
@@ -64,14 +70,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const play = async (version: string, instance: string) => {
+  const play = async (id: string) => {
     setError(null);
+    setInstalledOk(false);
     setLog([]);
     setLastExit(null);
     setPhase("launching");
     try {
-      await invoke<number>("launch_game", { version, instance });
+      await invoke<number>("launch_game", { id });
       setPhase("running");
+      reload();
     } catch (e) {
       setError(toError(e));
       setPhase("idle");
@@ -81,7 +89,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <Ctx.Provider value={{ phase, progress, error, log, lastExit, install, play, clearError: () => setError(null) }}>
+    <Ctx.Provider value={{ phase, progress, error, log, lastExit, installedOk, install, play, clearError: () => setError(null) }}>
       {children}
     </Ctx.Provider>
   );
