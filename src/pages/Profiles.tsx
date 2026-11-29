@@ -1,4 +1,6 @@
-import { Copy, Cpu, FolderOpen, MoreHorizontal, Package, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { Copy, Cpu, FolderOpen, Loader2, MoreHorizontal, Package, Pencil, Play, Plus, Share2, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n/tr";
 import { PageHeader } from "../components/PageHeader";
@@ -6,13 +8,41 @@ import { ProfileDialog } from "../components/ProfileDialog";
 import { formatDate, loaderLabel, useProfiles, type Profile } from "../lib/profiles";
 
 export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
-  const { profiles, create, update, remove, duplicate, openFolder, select, loading } = useProfiles();
+  const { profiles, create, update, remove, duplicate, openFolder, select, loading, reload } = useProfiles();
   const [dialog, setDialog] = useState<{ mode: "create" } | { mode: "edit"; profile: Profile } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  const importPack = async () => {
+    const path = await openDialog({ multiple: false, filters: [{ name: "Modrinth modpack", extensions: ["mrpack"] }] });
+    if (!path || Array.isArray(path)) return;
+    setImporting(true);
+    await guard(async () => {
+      const id = await invoke<string>("import_mrpack", { path });
+      await reload();
+      select(id);
+      setNotice(tr.profiles.imported);
+    });
+    setImporting(false);
+  };
+
+  const exportPack = async (p: Profile) => {
+    const dest = await saveDialog({
+      defaultPath: `${p.name.replace(/[\\/:*?"<>|]/g, "_")}.mrpack`,
+      filters: [{ name: "Modrinth modpack", extensions: ["mrpack"] }],
+    });
+    if (!dest) return;
+    await guard(async () => {
+      await invoke("export_mrpack", { profileId: p.id, dest });
+      setNotice(tr.profiles.exported.replace("{path}", dest));
+    });
+  };
 
   const guard = async (fn: () => Promise<void>) => {
     setError(null);
+    setNotice(null);
     try {
       await fn();
     } catch (e) {
@@ -26,15 +56,25 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
         title={tr.profiles.title}
         subtitle={tr.profiles.subtitle}
         action={
-          <button
-            onClick={() => setDialog({ mode: "create" })}
-            className="h-10 px-4 rounded-xl bg-accent text-[#04202a] font-semibold text-sm flex items-center gap-2 hover:brightness-110"
-          >
-            <Plus size={17} /> {tr.profiles.create}
-          </button>
+          <div className="flex gap-2">
+            <button
+              disabled={importing}
+              onClick={importPack}
+              className="h-10 px-4 rounded-xl bg-panel border border-line text-sm flex items-center gap-2 text-muted hover:text-text disabled:opacity-60"
+            >
+              {importing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {tr.profiles.importPack}
+            </button>
+            <button
+              onClick={() => setDialog({ mode: "create" })}
+              className="h-10 px-4 rounded-xl bg-accent text-[#04202a] font-semibold text-sm flex items-center gap-2 hover:brightness-110"
+            >
+              <Plus size={17} /> {tr.profiles.create}
+            </button>
+          </div>
         }
       />
       {error && <p className="mt-4 text-xs text-red-300">{error}</p>}
+      {notice && <p className="mt-4 text-xs text-good">{notice}</p>}
       {!loading && profiles.length === 0 && <p className="mt-6 text-sm text-muted">{tr.profiles.empty}</p>}
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-4 mt-6">
@@ -72,6 +112,7 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
                     { icon: Pencil, label: tr.profiles.edit, run: () => setDialog({ mode: "edit", profile: p }) },
                     { icon: Copy, label: tr.profiles.duplicate, run: () => guard(() => duplicate(p.id, `${p.name} (2)`)) },
                     { icon: FolderOpen, label: tr.profiles.openFolder, run: () => guard(() => openFolder(p.id)) },
+                    { icon: Share2, label: tr.profiles.exportPack, run: () => exportPack(p) },
                     { icon: Trash2, label: tr.profiles.delete, danger: true, run: () => setConfirmDelete(p) },
                   ]}
                 />

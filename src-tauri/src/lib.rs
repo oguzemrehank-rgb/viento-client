@@ -8,10 +8,12 @@ mod dpapi;
 mod error;
 mod launch;
 mod loaders;
+mod modpack;
 mod modrinth;
 mod mojang;
 mod profiles;
 mod settings;
+mod worlds;
 
 use accounts::{AccountView, Store};
 use error::{AppError, AppResult};
@@ -298,6 +300,39 @@ async fn profile_and_dir(state: &AppState, id: &str) -> AppResult<(profiles::Pro
     Ok((p, dir))
 }
 
+/// Datapacks live inside a world (saves/<world>/datapacks); everything else in the profile.
+fn content_base(profile_dir: &std::path::Path, kind: &str, world: Option<&str>) -> AppResult<PathBuf> {
+    match (kind, world) {
+        ("datapack", Some(w)) | (_, Some(w)) if !w.is_empty() => {
+            if w.contains(['/', '\\']) || w.contains("..") {
+                return Err(AppError::Other("invalid world name".into()));
+            }
+            let d = profile_dir.join("saves").join(w);
+            if !d.join("level.dat").exists() {
+                return Err(AppError::Other(format!("world '{w}' not found")));
+            }
+            Ok(d)
+        }
+        ("datapack", _) => Err(AppError::Other("choose a world for the datapack".into())),
+        _ => Ok(profile_dir.to_path_buf()),
+    }
+}
+
+#[tauri::command]
+async fn list_worlds(state: State<'_, AppState>, profile_id: String) -> AppResult<Vec<String>> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    let mut out: Vec<String> = std::fs::read_dir(dir.join("saves"))
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .filter(|e| e.path().join("level.dat").exists())
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    Ok(out)
+}
+
 #[tauri::command]
 async fn mr_search(
     state: State<'_, AppState>,
@@ -325,30 +360,60 @@ async fn mr_install(
     project_id: String,
     version_id: Option<String>,
     kind: String,
+    world: Option<String>,
 ) -> AppResult<Vec<String>> {
     let (p, dir) = profile_and_dir(&state, &profile_id).await?;
     if kind == "mod" && p.loader == "vanilla" {
         return Err(AppError::Other("vanilla profiles cannot load mods; pick Fabric, Quilt, NeoForge or Forge".into()));
     }
-    modrinth::install(&app, &state.http, &dir, &kind, &p.mc_version, &p.loader, &project_id, version_id.as_deref()).await
+    let base = content_base(&dir, &kind, world.as_deref())?;
+    if kind == "datapack" {
+        // Safety: back up the world first, and only accept real datapacks.
+        let w = world.clone().unwrap_or_default();
+        let d = dir.clone();
+        tokio::task::spawn_blocking(move || worlds::backup_world(&d, &w))
+            .await
+            .map_err(|e| AppError::Other(e.to_string()))??;
+    }
+    let names = modrinth::install(&app, &state.http, &base, &kind, &p.mc_version, &p.loader, &project_id, version_id.as_deref()).await?;
+    if kind == "datapack" {
+        let bad = worlds::reject_invalid_datapacks(&base, &names);
+        if !bad.is_empty() {
+            return Err(AppError::Other(format!("not a valid datapack, removed: {}", bad.join(", "))));
+        }
+    }
+    Ok(names)
 }
 
 #[tauri::command]
-async fn list_content(state: State<'_, AppState>, profile_id: String, with_updates: bool) -> AppResult<Vec<modrinth::InstalledFile>> {
+async fn list_content(
+    state: State<'_, AppState>,
+    profile_id: String,
+    with_updates: bool,
+    world: Option<String>,
+) -> AppResult<Vec<modrinth::InstalledFile>> {
     let (p, dir) = profile_and_dir(&state, &profile_id).await?;
-    modrinth::list_installed(&state.http, &dir, &p.mc_version, &p.loader, with_updates).await
+    let base = content_base(&dir, "", world.as_deref())?;
+    modrinth::list_installed(&state.http, &base, &p.mc_version, &p.loader, with_updates).await
 }
 
 #[tauri::command]
-async fn set_content_enabled(state: State<'_, AppState>, profile_id: String, kind: String, file_name: String, enabled: bool) -> AppResult<()> {
+async fn set_content_enabled(
+    state: State<'_, AppState>,
+    profile_id: String,
+    kind: String,
+    file_name: String,
+    enabled: bool,
+    world: Option<String>,
+) -> AppResult<()> {
     let (_, dir) = profile_and_dir(&state, &profile_id).await?;
-    modrinth::set_enabled(&dir, &kind, &file_name, enabled)
+    modrinth::set_enabled(&content_base(&dir, &kind, world.as_deref())?, &kind, &file_name, enabled)
 }
 
 #[tauri::command]
-async fn remove_content(state: State<'_, AppState>, profile_id: String, kind: String, file_name: String) -> AppResult<()> {
+async fn remove_content(state: State<'_, AppState>, profile_id: String, kind: String, file_name: String, world: Option<String>) -> AppResult<()> {
     let (_, dir) = profile_and_dir(&state, &profile_id).await?;
-    modrinth::remove(&dir, &kind, &file_name)
+    modrinth::remove(&content_base(&dir, &kind, world.as_deref())?, &kind, &file_name)
 }
 
 #[tauri::command]
@@ -359,9 +424,39 @@ async fn update_content(
     kind: String,
     file_name: String,
     version_id: String,
+    world: Option<String>,
 ) -> AppResult<String> {
     let (_, dir) = profile_and_dir(&state, &profile_id).await?;
-    modrinth::update_file(&app, &state.http, &dir, &kind, &file_name, &version_id).await
+    let base = content_base(&dir, &kind, world.as_deref())?;
+    modrinth::update_file(&app, &state.http, &base, &kind, &file_name, &version_id).await
+}
+
+// ------------------------------------------------------------ modpacks
+
+#[tauri::command]
+async fn mr_search_modpacks(state: State<'_, AppState>, query: String, index: String, offset: u32) -> AppResult<modrinth::SearchResult> {
+    modrinth::search_modpacks(&state.http, &query, &index, offset).await
+}
+
+#[tauri::command]
+async fn mr_install_modpack(app: tauri::AppHandle, state: State<'_, AppState>, project_id: String) -> AppResult<String> {
+    let layout = state.layout().await;
+    std::fs::create_dir_all(layout.tmp()).map_err(|e| AppError::Storage(e.to_string()))?;
+    let _g = state.profiles_lock.lock().await;
+    modpack::import_from_modrinth(&app, &state.http, &layout.root, &layout.tmp(), &project_id).await
+}
+
+#[tauri::command]
+async fn import_mrpack(app: tauri::AppHandle, state: State<'_, AppState>, path: String) -> AppResult<String> {
+    let layout = state.layout().await;
+    let _g = state.profiles_lock.lock().await;
+    modpack::import(&app, &state.http, &layout.root, std::path::Path::new(&path), "#7c8cff").await
+}
+
+#[tauri::command]
+async fn export_mrpack(state: State<'_, AppState>, profile_id: String, dest: String) -> AppResult<()> {
+    let (p, dir) = profile_and_dir(&state, &profile_id).await?;
+    modpack::export(&state.http, &dir, &p.name, &p.mc_version, &p.loader, p.loader_version.as_deref(), std::path::Path::new(&dest)).await
 }
 
 // ------------------------------------------------------------ CurseForge
@@ -489,6 +584,50 @@ fn selftest_modrinth(app: tauri::AppHandle) {
     });
 }
 
+/// Dev-only: modpack round trip (install from Modrinth, export, re-import, clean up).
+#[cfg(debug_assertions)]
+fn selftest_modpack(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let layout = state.layout().await;
+        let _ = std::fs::create_dir_all(layout.tmp());
+        let mut created = vec![];
+        let r: AppResult<()> = async {
+            let found = modrinth::search_modpacks(&state.http, "fabulously optimized", "relevance", 0).await?;
+            let hit = found.hits.first().ok_or_else(|| AppError::Other("no modpack found".into()))?;
+            println!("modpack: {} ({})", hit.title, hit.project_id);
+            let id = modpack::import_from_modrinth(&app, &state.http, &layout.root, &layout.tmp(), &hit.project_id).await?;
+            created.push(id.clone());
+            let store = profiles::ProfileStore::open(&layout.root);
+            let p = store.get(&id)?.clone();
+            let dir = store.dir(&id);
+            let mods = std::fs::read_dir(dir.join("mods")).map(|r| r.count()).unwrap_or(0);
+            let has_config = dir.join("config").exists();
+            println!("imported profile: {} | {} {} {:?} | mods={} config={}", p.name, p.mc_version, p.loader, p.loader_version, mods, has_config);
+
+            let out = layout.tmp().join("selftest-export.mrpack");
+            modpack::export(&state.http, &dir, &p.name, &p.mc_version, &p.loader, p.loader_version.as_deref(), &out).await?;
+            println!("exported: {} bytes", std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0));
+            let id2 = modpack::import(&app, &state.http, &layout.root, &out, "#3ec5e8").await?;
+            created.push(id2.clone());
+            let mods2 = std::fs::read_dir(profiles::ProfileStore::open(&layout.root).dir(&id2).join("mods")).map(|r| r.count()).unwrap_or(0);
+            println!("re-imported mods={mods2} (same: {})", mods2 == mods);
+            let _ = std::fs::remove_file(&out);
+            Ok(())
+        }
+        .await;
+        let mut store = profiles::ProfileStore::open(&layout.root);
+        for id in created {
+            let _ = store.delete(&id, true);
+        }
+        match r {
+            Ok(()) => println!("SELFTEST MODPACK OK"),
+            Err(e) => println!("SELFTEST MODPACK FAILED: {e}"),
+        }
+        app.exit(0);
+    });
+}
+
 /// Dev-only: installs a version, builds the launch command (without starting the game) and exits.
 #[cfg(debug_assertions)]
 fn selftest(app: tauri::AppHandle, version: String) {
@@ -538,6 +677,7 @@ fn selftest(app: tauri::AppHandle, version: String) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let config = app.path().app_config_dir()?;
             let app_data = app.path().app_data_dir()?;
@@ -570,7 +710,13 @@ pub fn run() {
             // The window starts hidden (no white flash). Self-tests keep it hidden so
             // they never steal focus from other apps.
             let headless = cfg!(debug_assertions)
-                && (std::env::var("VIENTO_SELFTEST_INSTALL").is_ok() || std::env::var("VIENTO_SELFTEST_MODRINTH").is_ok());
+                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK"]
+                    .iter()
+                    .any(|k| std::env::var(k).is_ok());
+            #[cfg(debug_assertions)]
+            if std::env::var("VIENTO_SELFTEST_MODPACK").is_ok() {
+                selftest_modpack(app.handle().clone());
+            }
             #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_MODRINTH").is_ok() {
                 selftest_modrinth(app.handle().clone());
@@ -606,12 +752,17 @@ pub fn run() {
             install_profile,
             list_loader_versions,
             mr_search,
+            list_worlds,
             mr_versions,
             mr_install,
             list_content,
             set_content_enabled,
             remove_content,
             update_content,
+            mr_search_modpacks,
+            mr_install_modpack,
+            import_mrpack,
+            export_mrpack,
             cf_available,
             cf_search,
             cf_install,

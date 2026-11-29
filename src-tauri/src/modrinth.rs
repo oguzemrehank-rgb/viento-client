@@ -103,6 +103,7 @@ pub fn folder_for(kind: &str) -> &'static str {
     match kind {
         "resourcepack" => "resourcepacks",
         "shader" => "shaderpacks",
+        "datapack" => "datapacks",
         _ => "mods",
     }
 }
@@ -158,6 +159,17 @@ pub async fn search(
     Ok(check(r)?.json().await?)
 }
 
+/// Modpack search (not tied to a profile: a modpack creates its own).
+pub async fn search_modpacks(http: &Client, query: &str, index: &str, offset: u32) -> AppResult<SearchResult> {
+    let facets = serde_json::to_string(&vec![vec!["project_type:modpack"]]).unwrap_or_default();
+    let r = http
+        .get(format!("{API}/search"))
+        .query(&[("query", query), ("facets", facets.as_str()), ("index", index), ("offset", &offset.to_string()), ("limit", "20")])
+        .send()
+        .await?;
+    Ok(check(r)?.json().await?)
+}
+
 /// Versions of a project usable in this profile, newest first.
 pub async fn compatible_versions(http: &Client, project: &str, kind: &str, mc: &str, loader: &str) -> AppResult<Vec<Version>> {
     let mut q: Vec<(&str, String)> = vec![
@@ -166,6 +178,8 @@ pub async fn compatible_versions(http: &Client, project: &str, kind: &str, mc: &
     ];
     if kind == "mod" {
         q.push(("loaders", serde_json::to_string(&compatible_loaders(loader)).unwrap()));
+    } else if kind == "datapack" {
+        q.push(("loaders", "[\"datapack\"]".into()));
     }
     let r = http.get(format!("{API}/project/{project}/version")).query(&q).send().await?;
     Ok(check(r)?.json().await?)
@@ -263,7 +277,7 @@ fn sha1_file(p: &Path) -> Option<String> {
 
 fn scan(profile_dir: &Path) -> Vec<(String, PathBuf, bool, String)> {
     let mut out = vec![];
-    for kind in ["mod", "resourcepack", "shader"] {
+    for kind in ["mod", "resourcepack", "shader", "datapack"] {
         let dir = profile_dir.join(folder_for(kind));
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
         for e in rd.filter_map(Result::ok) {

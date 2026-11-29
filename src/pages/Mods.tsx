@@ -8,7 +8,7 @@ import { isTauri } from "../lib/accounts";
 import { loaderLabel, useProfiles } from "../lib/profiles";
 import { formatCount } from "../lib/format";
 
-type Kind = "mod" | "resourcepack" | "shader";
+type Kind = "mod" | "resourcepack" | "shader" | "datapack" | "modpack";
 type Tab = "discover" | "installed";
 type Source = "modrinth" | "curseforge";
 
@@ -68,24 +68,50 @@ export function ModsPage() {
     if (isTauri()) invoke<boolean>("cf_available").then(setCfReady).catch(() => setCfReady(false));
   }, []);
 
+  const [worlds, setWorlds] = useState<string[]>([]);
+  const [world, setWorld] = useState<string>("");
+  const [notice, setNotice] = useState<string | null>(null);
+
   const profileId = selected?.id;
   const vanillaMods = selected?.loader === "vanilla" && kind === "mod";
+  const needsWorld = kind === "datapack";
+  const worldArg = needsWorld ? world || null : null;
+
+  // Worlds of the selected profile (datapacks are installed per world).
+  useEffect(() => {
+    if (!profileId || !isTauri() || !needsWorld) return;
+    invoke<string[]>("list_worlds", { profileId })
+      .then((w) => {
+        setWorlds(w);
+        setWorld((cur) => (w.includes(cur) ? cur : w[0] ?? ""));
+      })
+      .catch(() => setWorlds([]));
+  }, [profileId, needsWorld]);
+
+  // Modpacks only make sense in Discover.
+  useEffect(() => {
+    if (tab === "installed" && kind === "modpack") setKind("mod");
+  }, [tab, kind]);
 
   const installedProjects = useMemo(() => new Set(installed.map((i) => i.project_id).filter(Boolean)), [installed]);
 
   const loadInstalled = useCallback(
     async (withUpdates: boolean) => {
       if (!profileId || !isTauri()) return;
+      if (needsWorld && !world) {
+        setInstalled([]);
+        return;
+      }
       setInstalledLoading(true);
       try {
-        setInstalled(await invoke<Installed[]>("list_content", { profileId, withUpdates }));
+        setInstalled(await invoke<Installed[]>("list_content", { profileId, withUpdates, world: worldArg }));
       } catch (e) {
         setError(errText(e));
       } finally {
         setInstalledLoading(false);
       }
     },
-    [profileId],
+    [profileId, needsWorld, world, worldArg],
   );
 
   const runSearch = useCallback(
@@ -94,18 +120,21 @@ export function ModsPage() {
       setLoading(true);
       setError(null);
       try {
-        if (source === "curseforge" && !cfReady) {
+        if (source === "curseforge" && (!cfReady || kind === "datapack" || kind === "modpack")) {
           setHits([]);
           setTotal(0);
           return;
         }
-        const r = await invoke<{ hits: Hit[]; total_hits: number }>(source === "modrinth" ? "mr_search" : "cf_search", {
-          profileId,
-          query,
-          kind,
-          index: sort,
-          offset,
-        });
+        const r =
+          kind === "modpack"
+            ? await invoke<{ hits: Hit[]; total_hits: number }>("mr_search_modpacks", { query, index: sort, offset })
+            : await invoke<{ hits: Hit[]; total_hits: number }>(source === "modrinth" ? "mr_search" : "cf_search", {
+                profileId,
+                query,
+                kind,
+                index: sort,
+                offset,
+              });
         setHits((h) => (offset === 0 ? r.hits : [...h, ...r.hits]));
         setTotal(r.total_hits);
       } catch (e) {
@@ -142,11 +171,21 @@ export function ModsPage() {
 
   const install = (h: Hit) =>
     withBusy(h.project_id, async () => {
+      setNotice(null);
+      if (kind === "modpack") {
+        const id = await invoke<string>("mr_install_modpack", { projectId: h.project_id });
+        await reload();
+        select(id);
+        setNotice(tr.mods.modpackDone.replace("{name}", h.title));
+        return;
+      }
+      if (kind === "datapack" && !world) throw tr.mods.chooseWorld;
       if (h.project_id.startsWith("cf:")) {
         const r = await invoke<CfInstallResult>("cf_install", { profileId, modId: Number(h.project_id.slice(3)), kind });
         setManual(r.manual);
       } else {
-        await invoke("mr_install", { profileId, projectId: h.project_id, versionId: null, kind });
+        await invoke("mr_install", { profileId, projectId: h.project_id, versionId: null, kind, world: worldArg });
+        if (kind === "datapack") setNotice(tr.mods.datapackDone.replace("{world}", world));
       }
       await loadInstalled(false);
       reload();
@@ -154,13 +193,13 @@ export function ModsPage() {
 
   const toggle = (i: Installed) =>
     withBusy(i.file_name, async () => {
-      await invoke("set_content_enabled", { profileId, kind: i.kind, fileName: i.file_name, enabled: !i.enabled });
+      await invoke("set_content_enabled", { profileId, kind: i.kind, fileName: i.file_name, enabled: !i.enabled, world: worldArg });
       await loadInstalled(false);
     });
 
   const removeFile = (i: Installed) =>
     withBusy(i.file_name, async () => {
-      await invoke("remove_content", { profileId, kind: i.kind, fileName: i.file_name });
+      await invoke("remove_content", { profileId, kind: i.kind, fileName: i.file_name, world: worldArg });
       await loadInstalled(false);
       reload();
     });
@@ -168,7 +207,13 @@ export function ModsPage() {
   const updateFile = (i: Installed) =>
     withBusy(i.file_name, async () => {
       if (!i.update) return;
-      await invoke("update_content", { profileId, kind: i.kind, fileName: i.file_name, versionId: i.update.version_id });
+      await invoke("update_content", {
+        profileId,
+        kind: i.kind,
+        fileName: i.file_name,
+        versionId: i.update.version_id,
+        world: worldArg,
+      });
       await loadInstalled(true);
     });
 
@@ -214,11 +259,30 @@ export function ModsPage() {
             ["mod", tr.mods.kindMod],
             ["resourcepack", tr.mods.kindResource],
             ["shader", tr.mods.kindShader],
+            ["datapack", tr.mods.kindDatapack],
+            ...(tab === "discover" ? ([["modpack", tr.mods.kindModpack]] as [Kind, string][]) : []),
           ]}
         />
+        {needsWorld && (
+          <select
+            value={world}
+            onChange={(e) => setWorld(e.target.value)}
+            className="h-10 px-3 rounded-xl bg-panel border border-line text-sm outline-none"
+          >
+            {worlds.length === 0 && <option value="">{tr.mods.noWorlds}</option>}
+            {worlds.map((w) => (
+              <option key={w} value={w}>
+                {tr.mods.world}: {w}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {vanillaMods && <p className="mt-4 text-xs text-warn">{tr.mods.vanillaWarn}</p>}
+      {needsWorld && <p className="mt-3 text-xs text-muted">{tr.mods.datapackSafety}</p>}
+      {kind === "modpack" && <p className="mt-3 text-xs text-muted">{tr.mods.modpackHint}</p>}
+      {notice && <p className="mt-3 text-xs text-good">{notice}</p>}
       {error && <p className="mt-3 text-xs text-red-300 break-all">{error}</p>}
 
       {tab === "discover" && !vanillaMods && (
@@ -273,7 +337,7 @@ export function ModsPage() {
           )}
           <div className="mt-4 flex-1 overflow-y-auto pr-1 space-y-2 min-h-0">
             {hits.map((h) => {
-              const isIn = installedProjects.has(h.project_id);
+              const isIn = kind !== "modpack" && kind !== "datapack" && installedProjects.has(h.project_id);
               return (
                 <div key={h.project_id} className="flex items-center gap-4 p-3 rounded-xl bg-panel border border-line hover:border-muted/40">
                   <Icon url={h.icon_url} name={h.title} />
