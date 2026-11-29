@@ -20,7 +20,7 @@ interface GameCtx {
   lastExit: number | null;
   installedOk: boolean;
   install: (profileId: string) => Promise<void>;
-  play: (profileId: string) => Promise<void>;
+  play: (profileId: string, server?: string) => Promise<void>;
   clearError: () => void;
 }
 
@@ -70,14 +70,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const play = async (id: string) => {
+  const play = async (id: string, server?: string) => {
     setError(null);
     setInstalledOk(false);
     setLog([]);
     setLastExit(null);
     setPhase("launching");
     try {
-      await invoke<number>("launch_game", { id });
+      await invoke<number>("launch_game", { id, server: server ?? null });
       setPhase("running");
       reload();
     } catch (e) {

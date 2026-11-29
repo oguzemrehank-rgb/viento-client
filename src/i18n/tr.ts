@@ -4,6 +4,8 @@ export const tr = {
     home: "Ana Sayfa",
     profiles: "Profiller",
     mods: "Modlar",
+    servers: "Sunucular",
+    worlds: "Dünyalar",
     accounts: "Hesaplar",
     settings: "Ayarlar",
   },
@@ -179,6 +181,34 @@ export const tr = {
     disclaimerTr:
       "RESMİ BİR MINECRAFT ÜRÜNÜ DEĞİLDİR. MOJANG VEYA MICROSOFT TARAFINDAN ONAYLANMAMIŞTIR VE MOJANG VEYA MICROSOFT İLE İLİŞKİLİ DEĞİLDİR.",
     telemetry: "Viento hiçbir telemetri veya kullanım verisi toplamaz.",
+  },
+  servers: {
+    title: "Sunucular",
+    subtitle: "Favori sunucularını ekle, durumlarını gör ve tek tıkla katıl.",
+    refresh: "Yenile",
+    name: "Ad (isteğe bağlı)",
+    address: "Adres (örn. play.ornek.com veya 1.2.3.4:25565)",
+    add: "Ekle",
+    empty: "Henüz sunucu eklenmedi.",
+    checking: "Kontrol ediliyor...",
+    offline: "Çevrimdışı veya ulaşılamıyor",
+    join: "Katıl",
+    joinWith: "Katılırken kullanılacak profil",
+  },
+  worlds: {
+    title: "Dünyalar",
+    subtitle: "Seçili profilin dünyaları ve yedekleri.",
+    empty: "Bu profilde henüz dünya yok. Oyunu açıp bir dünya oluştur.",
+    backup: "Yedekle",
+    backups: "Yedekler",
+    noBackups: "Henüz yedek yok.",
+    restoreHint: "Bir yedeği geri yüklemek için: oyunu kapat, zip'i aç ve klasörü profilin saves klasörüne kopyala.",
+  },
+  hud: {
+    title: "Viento HUD (oyun içi modüller)",
+    toggle: "Uyumlu profillere Viento HUD'u ekle",
+    hint:
+      "FPS, CPS, tuş göstergesi, koordinatlar, zırh, iksir etkileri, hız, ping, saat, yakınlaştırma (C) ve sürekli koşu. Oyunda Sağ Shift ile modül menüsü açılır, HUD'u sürükleyerek düzenleyebilirsin. Şimdilik Fabric/Quilt 1.21.4 profillerinde çalışır; hepsi hafiftir, FPS'i etkileyebilecek bir modül olursa menüde ! ile işaretlenir. Değişiklik bir sonraki oyun açılışında uygulanır; Kaydet'e basmayı unutma.",
   },
   perf: {
     title: "Performans modu",

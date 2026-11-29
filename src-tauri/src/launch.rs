@@ -19,6 +19,18 @@ pub struct LaunchOptions {
     pub instance: String,
     pub ram_mb: u32,
     pub extra_jvm_args: String,
+    /// Join this server right after start ("host" or "host:port").
+    pub server: Option<String>,
+}
+
+/// Whether the version supports --quickPlayMultiplayer (1.20+).
+fn has_quick_play(args: &[Arg]) -> bool {
+    args.iter().any(|a| match a {
+        Arg::Ruled { rules, .. } => rules
+            .iter()
+            .any(|r| r.features.as_ref().map(|f| f.contains_key("is_quick_play_multiplayer")).unwrap_or(false)),
+        _ => false,
+    })
 }
 
 fn expand(s: &str, vars: &HashMap<&str, String>) -> String {
@@ -86,8 +98,15 @@ pub fn build_command(
     vars.insert("launcher_name", "viento-client".into());
     vars.insert("launcher_version", env!("CARGO_PKG_VERSION").into());
 
-    // No demo mode, no custom resolution, no quick play (for now).
-    let features: HashMap<&str, bool> = HashMap::new();
+    // No demo mode, no custom resolution. Quick play only when joining a server.
+    let mut features: HashMap<&str, bool> = HashMap::new();
+    let quick = opts.server.is_some() && v.arguments.as_ref().map(|a| has_quick_play(&a.game)).unwrap_or(false);
+    if let Some(addr) = &opts.server {
+        if quick {
+            features.insert("is_quick_play_multiplayer", true);
+            vars.insert("quickPlayMultiplayer", addr.clone());
+        }
+    }
 
     let mut args: Vec<String> = vec![
         format!("-Xmx{}M", opts.ram_mb),
@@ -120,6 +139,11 @@ pub fn build_command(
         (Some(a), _) if !a.game.is_empty() => args.extend(collect(&a.game, &features, &vars)),
         (_, Some(legacy)) => args.extend(legacy.split_whitespace().map(|x| expand(x, &vars))),
         _ => {}
+    }
+    // Older versions: --server/--port.
+    if let (Some(addr), false) = (&opts.server, quick) {
+        let (host, port) = crate::servers::split_address(addr)?;
+        args.extend(["--server".to_string(), host, "--port".to_string(), port.to_string()]);
     }
 
     Ok((inst.java.clone(), args, game_dir))

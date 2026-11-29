@@ -16,11 +16,20 @@ pub struct Settings {
     pub download_limit_kbps: u32,
     /// "light" | "normal"; None until the player picks one on first start.
     pub performance_mode: Option<String>,
+    /// Add the Viento HUD mod to compatible profiles.
+    pub viento_hud: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { data_dir: None, ram_mb: 4096, extra_jvm_args: String::new(), download_limit_kbps: 0, performance_mode: None }
+        Settings {
+            data_dir: None,
+            ram_mb: 4096,
+            extra_jvm_args: String::new(),
+            download_limit_kbps: 0,
+            performance_mode: None,
+            viento_hud: true,
+        }
     }
 }
 

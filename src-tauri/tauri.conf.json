@@ -34,6 +34,7 @@
     "publisher": "Yokedicibler",
     "shortDescription": "Viento Client",
     "copyright": "MIT License. Not an official Minecraft product.",
+    "resources": ["resources/viento-hud.jar"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

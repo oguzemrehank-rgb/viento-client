@@ -6,12 +6,14 @@ mod curseforge;
 mod download;
 mod dpapi;
 mod error;
+mod hud;
 mod launch;
 mod loaders;
 mod modpack;
 mod modrinth;
 mod mojang;
 mod perf;
+mod servers;
 mod profiles;
 mod settings;
 mod worlds;
@@ -567,11 +569,135 @@ async fn install_profile(app: tauri::AppHandle, state: State<'_, AppState>, id: 
     apply_perf_to_profile(&app, &state, &p).await
 }
 
-/// Brings one profile in line with the global performance mode.
+/// Brings one profile in line with the global performance mode and the Viento HUD setting.
 async fn apply_perf_to_profile(app: &tauri::AppHandle, state: &AppState, p: &profiles::Profile) -> AppResult<()> {
-    let mode = state.settings.lock().await.performance_mode.clone().unwrap_or_else(|| "normal".into());
+    let (mode, hud_on) = {
+        let s = state.settings.lock().await;
+        (s.performance_mode.clone().unwrap_or_else(|| "normal".into()), s.viento_hud)
+    };
     let dir = state.profiles().await.dir(&p.id);
-    perf::apply(app, &state.http, &dir, &p.mc_version, &p.loader, &mode).await
+    perf::apply(app, &state.http, &dir, &p.mc_version, &p.loader, &mode).await?;
+    hud::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, hud_on).await
+}
+
+#[tauri::command]
+fn hud_supported(mc: String, loader: String) -> bool {
+    hud::supported(&mc, &loader)
+}
+
+// ------------------------------------------------------------ servers
+
+#[tauri::command]
+async fn list_servers(state: State<'_, AppState>) -> AppResult<Vec<servers::Server>> {
+    Ok(servers::load(&state.layout().await.root))
+}
+
+#[tauri::command]
+async fn add_server(state: State<'_, AppState>, name: String, address: String) -> AppResult<Vec<servers::Server>> {
+    servers::split_address(&address)?;
+    let root = state.layout().await.root;
+    let mut list = servers::load(&root);
+    list.push(servers::Server { id: profiles::new_id(), name: name.trim().chars().take(48).collect(), address: address.trim().to_string() });
+    servers::save(&root, &list)?;
+    Ok(list)
+}
+
+#[tauri::command]
+async fn remove_server(state: State<'_, AppState>, id: String) -> AppResult<Vec<servers::Server>> {
+    let root = state.layout().await.root;
+    let mut list = servers::load(&root);
+    list.retain(|s| s.id != id);
+    servers::save(&root, &list)?;
+    Ok(list)
+}
+
+#[tauri::command]
+async fn ping_server(address: String) -> servers::Status {
+    servers::ping(&address).await
+}
+
+// ------------------------------------------------------------ worlds
+
+#[derive(serde::Serialize)]
+struct WorldInfo {
+    name: String,
+    size_bytes: u64,
+    modified: u64,
+    path: String,
+}
+
+fn dir_size(p: &std::path::Path) -> u64 {
+    std::fs::read_dir(p)
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .map(|e| if e.path().is_dir() { dir_size(&e.path()) } else { e.metadata().map(|m| m.len()).unwrap_or(0) })
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
+fn modified_secs(p: &std::path::Path) -> u64 {
+    std::fs::metadata(p)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[tauri::command]
+async fn list_world_details(state: State<'_, AppState>, profile_id: String) -> AppResult<Vec<WorldInfo>> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    let saves = dir.join("saves");
+    tokio::task::spawn_blocking(move || {
+        let mut v: Vec<WorldInfo> = std::fs::read_dir(&saves)
+            .map(|rd| {
+                rd.filter_map(Result::ok)
+                    .filter(|e| e.path().join("level.dat").exists())
+                    .map(|e| WorldInfo {
+                        name: e.file_name().to_string_lossy().into_owned(),
+                        size_bytes: dir_size(&e.path()),
+                        modified: modified_secs(&e.path().join("level.dat")),
+                        path: e.path().to_string_lossy().into_owned(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        v.sort_by(|a, b| b.modified.cmp(&a.modified));
+        v
+    })
+    .await
+    .map_err(|e| AppError::Other(e.to_string()))
+}
+
+#[tauri::command]
+async fn list_backups(state: State<'_, AppState>, profile_id: String) -> AppResult<Vec<WorldInfo>> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    let mut v: Vec<WorldInfo> = std::fs::read_dir(dir.join("backups"))
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .filter(|e| e.file_name().to_string_lossy().ends_with(".zip"))
+                .map(|e| WorldInfo {
+                    name: e.file_name().to_string_lossy().into_owned(),
+                    size_bytes: e.metadata().map(|m| m.len()).unwrap_or(0),
+                    modified: modified_secs(&e.path()),
+                    path: e.path().to_string_lossy().into_owned(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort_by(|a, b| b.modified.cmp(&a.modified));
+    Ok(v)
+}
+
+#[tauri::command]
+async fn backup_world(state: State<'_, AppState>, profile_id: String, world: String) -> AppResult<String> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    content_base(&dir, "datapack", Some(&world))?; // validates the world name
+    tokio::task::spawn_blocking(move || worlds::backup_world(&dir, &world))
+        .await
+        .map_err(|e| AppError::Other(e.to_string()))?
+        .map(|p| p.to_string_lossy().into_owned())
 }
 
 /// Saves the performance mode and applies it to every profile (only the light/normal
@@ -617,7 +743,7 @@ async fn active_player(app: &tauri::AppHandle, state: &AppState) -> AppResult<la
 }
 
 #[tauri::command]
-async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> AppResult<u32> {
+async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: String, server: Option<String>) -> AppResult<u32> {
     let p = state.profiles().await.get(&id)?.clone();
     // Sign-in and ownership check come first: no game without a verified account.
     let player = active_player(&app, &state).await?;
@@ -629,6 +755,7 @@ async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: Stri
         instance: p.id.clone(),
         ram_mb: p.ram_mb.unwrap_or(s.ram_mb),
         extra_jvm_args: s.extra_jvm_args,
+        server,
     };
     let (java, args, cwd) = launch::build_command(&layout, &installed, &player, &opts)?;
     let pid = launch::spawn(app, java, args, cwd)?;
@@ -769,7 +896,12 @@ fn selftest(app: tauri::AppHandle, version: String) {
             Ok(inst) => {
                 let layout = state.layout().await;
                 let player = launch::Player { name: "SelfTest".into(), uuid: "0".repeat(32), access_token: "REDACTED".into() };
-                let opts = launch::LaunchOptions { instance: "selftest".into(), ram_mb: 2048, extra_jvm_args: String::new() };
+                let opts = launch::LaunchOptions {
+                    instance: "selftest".into(),
+                    ram_mb: 2048,
+                    extra_jvm_args: String::new(),
+                    server: std::env::var("VIENTO_SELFTEST_SERVER").ok(),
+                };
                 match launch::build_command(&layout, &inst, &player, &opts) {
                     Ok((java, args, cwd)) => {
                         println!("SELFTEST OK in {:?}", started.elapsed());
@@ -884,6 +1016,14 @@ pub fn run() {
             open_profile_folder,
             install_profile,
             set_performance_mode,
+            hud_supported,
+            list_servers,
+            add_server,
+            remove_server,
+            ping_server,
+            list_world_details,
+            list_backups,
+            backup_world,
             list_loader_versions,
             mr_search,
             list_worlds,

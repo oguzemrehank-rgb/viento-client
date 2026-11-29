@@ -10,6 +10,8 @@ import { ModsPage } from "./pages/Mods";
 import { ProfilesPage } from "./pages/Profiles";
 import { SettingsPage } from "./pages/Settings";
 import { FirstRunPerf } from "./components/PerfModePicker";
+import { ServersPage } from "./pages/Servers";
+import { WorldsPage } from "./pages/Worlds";
 
 export default function App() {
   const [page, setPage] = useState<Page>("home");
@@ -26,6 +28,8 @@ export default function App() {
                 {page === "home" && <HomePage onAccounts={() => setPage("accounts")} />}
                 {page === "profiles" && <ProfilesPage onPlay={() => setPage("home")} />}
                 {page === "mods" && <ModsPage />}
+                {page === "servers" && <ServersPage onPlay={() => setPage("home")} />}
+                {page === "worlds" && <WorldsPage />}
                 {page === "accounts" && <AccountsPage />}
                 {page === "settings" && <SettingsPage />}
               </main>

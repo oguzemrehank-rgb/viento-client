@@ -21,6 +21,7 @@ interface SettingsData {
   extra_jvm_args: string;
   download_limit_kbps: number;
   performance_mode?: string | null;
+  viento_hud?: boolean;
 }
 interface SettingsView {
   settings: SettingsData;
@@ -36,6 +37,7 @@ export function SettingsPage() {
   const [jvmArgs, setJvmArgs] = useState("");
   const [limit, setLimit] = useState(0);
   const [perfMode, setPerfMode] = useState<PerfMode | null>(null);
+  const [hud, setHud] = useState(true);
   const [perfBusy, setPerfBusy] = useState(false);
   const [perfDone, setPerfDone] = useState(false);
 
@@ -59,6 +61,7 @@ export function SettingsPage() {
     setJvmArgs(v.settings.extra_jvm_args);
     setLimit(v.settings.download_limit_kbps ?? 0);
     setPerfMode((v.settings.performance_mode as PerfMode | null) ?? null);
+    setHud(v.settings.viento_hud ?? true);
   };
 
   useEffect(() => {
@@ -74,6 +77,7 @@ export function SettingsPage() {
       extra_jvm_args: jvmArgs,
       download_limit_kbps: limit,
       performance_mode: perfMode,
+      viento_hud: hud,
     };
     apply(await invoke<SettingsView>("save_settings", { settings }));
     setSaved(true);
@@ -139,6 +143,13 @@ export function SettingsPage() {
           )}
           {perfDone && <p className="text-xs text-good">{tr.perf.applied}</p>}
         </div>
+      </Section>
+
+      <Section title={tr.hud.title}>
+        <Row label={tr.hud.toggle}>
+          <input type="checkbox" checked={hud} onChange={(e) => setHud(e.target.checked)} className="accent-[#3ec5e8] w-4 h-4" />
+        </Row>
+        <p className="text-[11px] text-muted pb-3 leading-relaxed">{tr.hud.hint}</p>
       </Section>
 
       <Section title={tr.settings.java}>
