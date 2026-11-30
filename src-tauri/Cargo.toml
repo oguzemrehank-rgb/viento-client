@@ -1,6 +1,6 @@
 [package]
 name = "viento-client"
-version = "0.1.0"
+version = "0.2.0"
 description = "Viento Client - launcher for Java Edition"
 authors = ["Yokedicibler"]
 edition = "2024"

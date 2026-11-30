@@ -18,6 +18,8 @@ pub struct Settings {
     pub performance_mode: Option<String>,
     /// Add the Viento HUD mod to compatible profiles.
     pub viento_hud: bool,
+    /// Discord Rich Presence ("Playing 1.21.4 Fabric").
+    pub discord_rpc: bool,
 }
 
 impl Default for Settings {
@@ -29,6 +31,7 @@ impl Default for Settings {
             download_limit_kbps: 0,
             performance_mode: None,
             viento_hud: true,
+            discord_rpc: true,
         }
     }
 }

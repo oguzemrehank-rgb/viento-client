@@ -30,6 +30,7 @@ interface SettingsData {
   download_limit_kbps: number;
   performance_mode?: string | null;
   viento_hud?: boolean;
+  discord_rpc?: boolean;
 }
 interface SettingsView {
   settings: SettingsData;
@@ -46,6 +47,7 @@ export function SettingsPage() {
   const [limit, setLimit] = useState(0);
   const [perfMode, setPerfMode] = useState<PerfMode | null>(null);
   const [hud, setHud] = useState(true);
+  const [rpc, setRpc] = useState(true);
   const [perfBusy, setPerfBusy] = useState(false);
   const [perfDone, setPerfDone] = useState(false);
 
@@ -70,6 +72,7 @@ export function SettingsPage() {
     setLimit(v.settings.download_limit_kbps ?? 0);
     setPerfMode((v.settings.performance_mode as PerfMode | null) ?? null);
     setHud(v.settings.viento_hud ?? true);
+    setRpc(v.settings.discord_rpc ?? true);
   };
 
   useEffect(() => {
@@ -86,6 +89,7 @@ export function SettingsPage() {
       download_limit_kbps: limit,
       performance_mode: perfMode,
       viento_hud: hud,
+      discord_rpc: rpc,
     };
     apply(await invoke<SettingsView>("save_settings", { settings }));
     setSaved(true);
@@ -169,6 +173,13 @@ export function SettingsPage() {
           <input type="checkbox" checked={hud} onChange={(e) => setHud(e.target.checked)} className="accent-[#3ec5e8] w-4 h-4" />
         </Row>
         <p className="text-[11px] text-muted pb-3 leading-relaxed">{tr.hud.hint}</p>
+      </Section>
+
+      <Section title="Discord">
+        <Row label={tr.settings.discordRpc}>
+          <input type="checkbox" checked={rpc} onChange={(e) => setRpc(e.target.checked)} className="accent-[#3ec5e8] w-4 h-4" />
+        </Row>
+        <p className="text-[11px] text-muted pb-3 leading-relaxed">{tr.settings.discordRpcHint}</p>
       </Section>
 
       <Section title={tr.settings.java}>

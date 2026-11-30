@@ -197,6 +197,8 @@ export const en: Strings = {
     contact: "Contact",
     version: "Version",
     license: "License",
+    discordRpc: "Show what I'm playing on Discord",
+    discordRpcHint: "Your Discord profile shows \"Playing 1.21.4 Fabric\" in Viento. Nothing happens if Discord is closed.",
     disclaimerEn: "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.",
     disclaimerTr:
       "RESMİ BİR MINECRAFT ÜRÜNÜ DEĞİLDİR. MOJANG VEYA MICROSOFT TARAFINDAN ONAYLANMAMIŞTIR VE MOJANG VEYA MICROSOFT İLE İLİŞKİLİ DEĞİLDİR.",

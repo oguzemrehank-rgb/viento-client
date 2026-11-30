@@ -17,6 +17,7 @@ mod modrinth;
 mod mojang;
 mod news;
 mod perf;
+mod rpc;
 mod servers;
 mod share;
 mod skins;
@@ -170,6 +171,7 @@ async fn get_settings(state: State<'_, AppState>) -> AppResult<SettingsView> {
 async fn save_settings(state: State<'_, AppState>, settings: Settings) -> AppResult<SettingsView> {
     settings::save(&state.settings_path, &settings)?;
     download::set_limit_kbps(settings.download_limit_kbps);
+    rpc::send(rpc::Msg::Enabled(settings.discord_rpc));
     *state.settings.lock().await = settings;
     Ok(settings_view(&state).await)
 }
@@ -1042,6 +1044,7 @@ async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: Stri
     };
     let (java, args, cwd) = launch::build_command(&layout, &installed, &player, &opts)?;
     let pid = launch::spawn(app, java, args, cwd)?;
+    rpc::send(rpc::Msg::Playing { mc: p.mc_version.clone(), loader: p.loader.clone(), profile: p.name.clone() });
     let _g = state.profiles_lock.lock().await;
     state.profiles().await.touch_played(&p.id)?;
     Ok(pid)
@@ -1324,6 +1327,7 @@ pub fn run() {
             let settings_path = config.join("settings.json");
             let loaded_settings = settings::load(&settings_path);
             download::set_limit_kbps(loaded_settings.download_limit_kbps);
+            rpc::start(loaded_settings.discord_rpc);
             #[cfg(debug_assertions)]
             if let Some(k) = std::env::var("VIENTO_LIMIT_KBPS").ok().and_then(|v| v.parse().ok()) {
                 download::set_limit_kbps(k);

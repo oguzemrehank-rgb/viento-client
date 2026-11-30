@@ -183,6 +183,7 @@ pub fn spawn(app: AppHandle, java: PathBuf, args: Vec<String>, cwd: PathBuf) -> 
     tauri::async_runtime::spawn(async move {
         let code = child.wait().await.ok().and_then(|s| s.code()).unwrap_or(-1);
         let _ = app.emit("game-exit", code);
+        crate::rpc::send(crate::rpc::Msg::Idle);
     });
     Ok(pid)
 }

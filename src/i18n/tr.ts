@@ -196,6 +196,8 @@ const trStrings = {
     contact: "İletişim",
     version: "Sürüm",
     license: "Lisans",
+    discordRpc: "Discord'da ne oynadığımı göster",
+    discordRpcHint: "Discord profilinde \"Viento'da 1.21.4 Fabric oynuyor\" görünür. Discord kapalıysa hiçbir şey olmaz.",
     disclaimerEn:
       "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.",
     disclaimerTr:
