@@ -234,6 +234,11 @@ const trStrings = {
     applying: "Profillere uygulanıyor...",
     applied: "Tüm profillere uygulandı.",
   },
+  news: {
+    title: "Haberler",
+    more: "Devamı",
+    discord: "Discord sunucumuz",
+  },
   share: {
     menu: "Paylaşma kodu",
     title: "\"{name}\" paylaşma kodu",

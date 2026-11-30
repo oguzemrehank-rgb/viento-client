@@ -13,6 +13,7 @@ mod loaders;
 mod modpack;
 mod modrinth;
 mod mojang;
+mod news;
 mod perf;
 mod servers;
 mod share;
@@ -703,6 +704,11 @@ async fn apply_perf_to_profile(app: &tauri::AppHandle, state: &AppState, p: &pro
 }
 
 #[tauri::command]
+async fn get_news(state: State<'_, AppState>) -> AppResult<Vec<news::NewsItem>> {
+    news::fetch(&state.http).await
+}
+
+#[tauri::command]
 fn hud_supported(mc: String, loader: String) -> bool {
     hud::supported(&mc, &loader)
 }
@@ -1182,6 +1188,7 @@ pub fn run() {
             install_profile,
             set_performance_mode,
             hud_supported,
+            get_news,
             list_servers,
             add_server,
             remove_server,

@@ -7,6 +7,7 @@ import { formatDate, loaderLabel, useProfiles } from "../lib/profiles";
 import { SkinHead } from "../components/SkinHead";
 import { ProfileDialog } from "../components/ProfileDialog";
 import { GameLog } from "../components/GameLog";
+import { NewsPanel } from "../components/NewsPanel";
 
 export function HomePage({ onAccounts }: { onAccounts: () => void }) {
   const { active } = useAccounts();
@@ -140,6 +141,8 @@ export function HomePage({ onAccounts }: { onAccounts: () => void }) {
           )}
         </div>
       </section>
+
+      <NewsPanel />
 
       {/* Recent profiles */}
       {recent.length > 0 && (

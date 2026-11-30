@@ -1,0 +1,21 @@
+[
+  {
+    "id": "2026-11-30-welcome",
+    "date": "2026-11-30",
+    "title": { "tr": "Viento Client'a hoş geldin!", "en": "Welcome to Viento Client!" },
+    "body": {
+      "tr": "Profiller, Modrinth mod tarayıcısı, Hafif/Normal performans modu, Viento HUD ve tek tıkla sunucuya katılma hazır. Paylaşma kodlarıyla mod listeni arkadaşlarına gönderebilirsin.",
+      "en": "Profiles, the Modrinth mod browser, Light/Normal performance mode, Viento HUD and one-click server join are ready. Share codes send your mod list to friends."
+    },
+    "url": "https://github.com/oguzemrehank-rgb/viento-client"
+  },
+  {
+    "id": "2026-11-30-loaders",
+    "date": "2026-11-30",
+    "title": { "tr": "NeoForge, Forge ve 1.8.9", "en": "NeoForge, Forge and 1.8.9" },
+    "body": {
+      "tr": "NeoForge ve Forge desteği geldi. PvP oyuncuları için 1.8.9 Forge da destekleniyor.",
+      "en": "NeoForge and Forge are supported now, plus Forge 1.8.9 for PvP players."
+    }
+  }
+]

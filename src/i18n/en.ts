@@ -234,6 +234,11 @@ export const en: Strings = {
     applying: "Applying to profiles...",
     applied: "Applied to all profiles.",
   },
+  news: {
+    title: "News",
+    more: "Read more",
+    discord: "Our Discord",
+  },
   share: {
     menu: "Share code",
     title: "Share code for \"{name}\"",
