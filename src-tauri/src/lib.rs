@@ -8,6 +8,7 @@ mod dpapi;
 mod error;
 mod forge;
 mod hud;
+mod importer;
 mod launch;
 mod loaders;
 mod modpack;
@@ -226,6 +227,36 @@ async fn check_version_policy(http: &reqwest::Client, mc: &str, loader: &str) ->
         return Err(AppError::Other(format!("mod loaders are available from {OLDEST_MODDED}; {mc} runs as vanilla")));
     }
     Ok(())
+}
+
+#[tauri::command]
+async fn scan_launchers() -> AppResult<Vec<importer::Found>> {
+    tokio::task::spawn_blocking(importer::scan).await.map_err(|e| AppError::Other(e.to_string()))
+}
+
+#[derive(serde::Serialize)]
+struct ImportResult {
+    id: String,
+    /// "vanilla" when the loader had to be dropped by the version policy.
+    downgraded: bool,
+}
+
+#[tauri::command]
+async fn import_found(state: State<'_, AppState>, found: importer::Found) -> AppResult<ImportResult> {
+    let list = supported_versions(&state.http).await?;
+    let v = list
+        .iter()
+        .find(|v| v.id == found.mc)
+        .ok_or_else(|| AppError::Other(format!("Minecraft {} is not supported (oldest: {OLDEST_VERSION})", found.mc)))?;
+    let loader_ok = found.loader == "vanilla" || v.mods_allowed || (v.forge_only && found.loader == "forge");
+    let (loader, lv) = if loader_ok { (found.loader.clone(), found.loader_version.clone()) } else { ("vanilla".to_string(), None) };
+    let root = state.layout().await.root;
+    let _g = state.profiles_lock.lock().await;
+    let f = found.clone();
+    let id = tokio::task::spawn_blocking(move || importer::import(&root, &f, &loader, lv))
+        .await
+        .map_err(|e| AppError::Other(e.to_string()))??;
+    Ok(ImportResult { id, downgraded: !loader_ok })
 }
 
 #[tauri::command]
@@ -1142,6 +1173,28 @@ pub fn run() {
                     .iter()
                     .any(|k| std::env::var(k).is_ok());
             #[cfg(debug_assertions)]
+            if std::env::var("VIENTO_SELFTEST_SCAN").is_ok() {
+                // Read-only: lists what the importer finds, copies nothing.
+                for f in importer::scan() {
+                    println!("{} | {} | {} {} {:?} | ram {:?} | mods_only {}", f.source, f.name, f.mc, f.loader, f.loader_version, f.ram_mb, f.mods_only);
+                }
+                // Copy test into a throwaway data folder (the real Viento profiles are not touched).
+                if let Some(f) = importer::scan().into_iter().find(|f| f.mods_only) {
+                    let tmp = std::env::temp_dir().join(format!("viento-import-{}", profiles::new_id()));
+                    match importer::import(&tmp, &f, &f.loader, None) {
+                        Ok(id) => {
+                            let n = std::fs::read_dir(tmp.join("instances").join(&id).join("mods")).map(|r| r.count()).unwrap_or(0);
+                            let src_n = std::fs::read_dir(&f.game_dir).map(|r| r.count()).unwrap_or(0);
+                            println!("import copy test: {} -> {} files (source {})", f.name, n, src_n);
+                        }
+                        Err(e) => println!("import copy test FAILED: {e}"),
+                    }
+                    let _ = std::fs::remove_dir_all(&tmp);
+                }
+                println!("SELFTEST SCAN DONE");
+                std::process::exit(0);
+            }
+            #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_SHARE").is_ok() {
                 selftest_share(app.handle().clone());
             }
@@ -1202,6 +1255,8 @@ pub fn run() {
             list_worlds,
             create_share_code,
             import_share_code,
+            scan_launchers,
+            import_found,
             mr_versions,
             mr_install,
             list_content,

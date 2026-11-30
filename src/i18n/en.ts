@@ -234,6 +234,18 @@ export const en: Strings = {
     applying: "Applying to profiles...",
     applied: "Applied to all profiles.",
   },
+  importer: {
+    menu: "Import from launcher",
+    title: "Import from other launchers",
+    explain:
+      "Scans Minecraft Launcher, Prism, MultiMC, PolyMC, Modrinth App, CurseForge, ATLauncher, GDLauncher, XMCL, TLauncher, TL Legacy, HMCL/PCL, Technic, Lunar and Feather. Selected ones are COPIED into new Viento profiles (mods, config, worlds, resource packs, shaders).",
+    scanning: "Scanning launchers on this PC...",
+    none: "No importable profiles found.",
+    modsOnly: "user mods only",
+    asVanilla: "Imported as vanilla because of the version rule (mods need 1.12+).",
+    safety: "Original files are not touched; account data is never read.",
+    button: "Import {n} profiles",
+  },
   news: {
     title: "News",
     more: "Read more",

@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Copy, Cpu, FolderOpen, KeyRound, Loader2, MoreHorizontal, Package, Pencil, Play, Plus, Share2, Trash2, Upload } from "lucide-react";
 import { ImportCodeDialog, ShareCodeDialog } from "../components/ShareDialogs";
+import { ImportLaunchersDialog } from "../components/ImportLaunchersDialog";
+import { ArrowDownToLine } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n/tr";
 import { PageHeader } from "../components/PageHeader";
@@ -17,6 +19,7 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
   const [importing, setImporting] = useState(false);
   const [sharing, setSharing] = useState<Profile | null>(null);
   const [importingCode, setImportingCode] = useState(false);
+  const [importingLaunchers, setImportingLaunchers] = useState(false);
 
   const importPack = async () => {
     const path = await openDialog({ multiple: false, filters: [{ name: "Modrinth modpack", extensions: ["mrpack"] }] });
@@ -60,6 +63,12 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
         subtitle={tr.profiles.subtitle}
         action={
           <div className="flex gap-2">
+            <button
+              onClick={() => setImportingLaunchers(true)}
+              className="h-10 px-4 rounded-xl bg-panel border border-line text-sm flex items-center gap-2 text-muted hover:text-text"
+            >
+              <ArrowDownToLine size={16} /> {tr.importer.menu}
+            </button>
             <button
               onClick={() => setImportingCode(true)}
               className="h-10 px-4 rounded-xl bg-panel border border-line text-sm flex items-center gap-2 text-muted hover:text-text"
@@ -142,6 +151,7 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
       </div>
 
       {sharing && <ShareCodeDialog profile={sharing} onClose={() => setSharing(null)} />}
+      {importingLaunchers && <ImportLaunchersDialog onClose={() => setImportingLaunchers(false)} onDone={() => reload()} />}
       {importingCode && (
         <ImportCodeDialog
           onClose={() => setImportingCode(false)}

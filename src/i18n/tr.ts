@@ -234,6 +234,18 @@ const trStrings = {
     applying: "Profillere uygulanıyor...",
     applied: "Tüm profillere uygulandı.",
   },
+  importer: {
+    menu: "Launcher'dan aktar",
+    title: "Başka launcher'lardan aktar",
+    explain:
+      "Minecraft Launcher, Prism, MultiMC, PolyMC, Modrinth App, CurseForge, ATLauncher, GDLauncher, XMCL, TLauncher, TL Legacy, HMCL/PCL, Technic, Lunar ve Feather taranır. Seçtiklerin yeni Viento profili olarak KOPYALANIR (modlar, ayarlar, dünyalar, kaynak paketleri, shader'lar).",
+    scanning: "Bilgisayarındaki launcher'lar taranıyor...",
+    none: "Aktarılabilecek bir profil bulunamadı.",
+    modsOnly: "sadece kullanıcı modları",
+    asVanilla: "Sürüm kuralı gereği vanilla olarak aktarıldı (modlar 1.12+).",
+    safety: "Orijinal dosyalara dokunulmaz, hesap bilgileri okunmaz.",
+    button: "{n} profili aktar",
+  },
   news: {
     title: "Haberler",
     more: "Devamı",
