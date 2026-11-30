@@ -31,6 +31,23 @@ public final class Modules {
     /** Set from the launcher (config/viento-hud-launcher.json). */
     public static boolean lightMode;
 
+    /** Servers whose rules forbid some modules (Hypixel: no reach display, no auto-sprint). */
+    private static final String[] STRICT_SERVERS = {"hypixel.net", "hypixel.io"};
+    public static boolean onStrictServer;
+
+    /** Called every tick. */
+    public static void updateServer(MinecraftClient mc) {
+        ServerInfo s = mc.getCurrentServerEntry();
+        boolean strict = false;
+        if (s != null && s.address != null) {
+            String a = s.address.toLowerCase(java.util.Locale.ROOT);
+            for (String host : STRICT_SERVERS) {
+                if (a.equals(host) || a.endsWith("." + host) || a.startsWith(host + ":") || a.contains("." + host + ":")) strict = true;
+            }
+        }
+        onStrictServer = strict;
+    }
+
     public static final List<HudModule> ALL = new ArrayList<>();
     public static final Zoom ZOOM = new Zoom();
     public static final Fullbright FULLBRIGHT = new Fullbright();
@@ -53,14 +70,14 @@ public final class Modules {
         ALL.add(new Memory());
         ALL.add(new ServerAddress());
         ALL.add(ZOOM);
-        ALL.add(new ToggleSprint());
+        ALL.add(new ToggleSprint().restricted());
         ALL.add(FULLBRIGHT);
         ALL.add(HIDE_BOSSBAR);
         ALL.add(HIDE_SCOREBOARD);
         // ---- Normal only
         ALL.add(new Keystrokes().normal());
         ALL.add(COMBO.normal());
-        ALL.add(REACH.normal());
+        ALL.add(REACH.normal().restricted());
         ALL.add(new Speed().normal());
         ALL.add(new Clock().normal());
         ALL.add(new DayCounter().normal());

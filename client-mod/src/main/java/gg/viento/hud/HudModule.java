@@ -38,9 +38,22 @@ public abstract class HudModule {
         return this;
     }
 
-    /** Enabled by the player and allowed in the current performance mode. */
+    /** Not allowed on servers with strict rules (e.g. Hypixel bans reach display and auto-sprint). */
+    public boolean restricted;
+
+    public HudModule restricted() {
+        this.restricted = true;
+        return this;
+    }
+
+    /** True when the current server forbids this module. */
+    public boolean blockedHere() {
+        return restricted && Modules.onStrictServer;
+    }
+
+    /** Enabled by the player, allowed in the current performance mode and on the current server. */
     public boolean active() {
-        return enabled && !(normalOnly && Modules.lightMode);
+        return enabled && !(normalOnly && Modules.lightMode) && !blockedHere();
     }
 
     public Text name() {

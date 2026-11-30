@@ -56,7 +56,7 @@ public class MenuScreen extends Screen {
     }
 
     private boolean locked(HudModule m) {
-        return m.normalOnly && Modules.lightMode;
+        return (m.normalOnly && Modules.lightMode) || m.blockedHere();
     }
 
     @Override
@@ -110,7 +110,7 @@ public class MenuScreen extends Screen {
             }
             int by = cy + CARD_H - 22;
             ctx.fill(cx + 8, by, cx + CARD_W - 8, by + 16, lock ? 0xFF161C24 : on ? 0xFF2E7D4F : 0xFF222C38);
-            Text st = Text.translatable(lock ? "viento-hud.locked" : on ? "viento-hud.on" : "viento-hud.off");
+            Text st = Text.translatable(m.blockedHere() ? "viento-hud.server_blocked" : lock ? "viento-hud.locked" : on ? "viento-hud.on" : "viento-hud.off");
             ctx.drawText(textRenderer, st, cx + (CARD_W - textRenderer.getWidth(st)) / 2, by + 4, on ? 0xFFB9F5CF : HudModule.MUTED, false);
         }
         ctx.disableScissor();

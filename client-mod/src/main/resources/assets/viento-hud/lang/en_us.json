@@ -17,6 +17,7 @@
   "viento-hud.on": "On",
   "viento-hud.off": "Off",
   "viento-hud.locked": "Normal mode",
+  "viento-hud.server_blocked": "Not allowed here",
   "module.viento-hud.fps": "FPS",
   "module.viento-hud.cps": "CPS",
   "module.viento-hud.coords": "Coordinates",

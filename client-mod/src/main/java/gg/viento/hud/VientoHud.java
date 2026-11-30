@@ -35,6 +35,7 @@ public final class VientoHud implements ClientModInitializer {
             while (menuKey.wasPressed()) {
                 mc.setScreen(new MenuScreen(mc.currentScreen));
             }
+            Modules.updateServer(mc);
             Modules.ZOOM.held = Modules.ZOOM.active() && zoomKey.isPressed() && mc.currentScreen == null;
             Modules.FULLBRIGHT.sync(mc);
             for (HudModule m : Modules.ALL) {

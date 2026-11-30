@@ -17,6 +17,7 @@
   "viento-hud.on": "Açık",
   "viento-hud.off": "Kapalı",
   "viento-hud.locked": "Normal modda",
+  "viento-hud.server_blocked": "Bu sunucuda yasak",
   "module.viento-hud.fps": "FPS",
   "module.viento-hud.cps": "CPS",
   "module.viento-hud.coords": "Koordinatlar",
