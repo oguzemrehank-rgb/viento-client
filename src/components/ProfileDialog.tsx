@@ -8,6 +8,7 @@ import { loaderLabel, profileColors, type Loader, type Profile, type ProfileInpu
 interface McVersion {
   id: string;
   type: string;
+  mods_allowed: boolean;
 }
 
 /** Loaders that are implemented in the backend so far. */
@@ -56,6 +57,11 @@ export function ProfileDialog({
   }, [loader, version]);
 
   const loaderUnavailable = loader !== "vanilla" && loaderVersions !== null && loaderVersions.length === 0;
+  // Versions older than 1.12 are vanilla only.
+  const modsAllowed = versions.find((v) => v.id === version)?.mods_allowed ?? true;
+  useEffect(() => {
+    if (!modsAllowed && loader !== "vanilla") setLoader("vanilla");
+  }, [modsAllowed, loader]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -139,7 +145,7 @@ export function ProfileDialog({
           <Field label={tr.profiles.loader}>
             <div className="grid grid-cols-5 gap-2">
               {(Object.keys(loaderLabel) as Loader[]).map((l) => {
-                const ok = SUPPORTED_LOADERS.includes(l);
+                const ok = SUPPORTED_LOADERS.includes(l) && (l === "vanilla" || modsAllowed);
                 return (
                   <button
                     key={l}
@@ -157,6 +163,7 @@ export function ProfileDialog({
             </div>
           </Field>
 
+          {!modsAllowed && <p className="-mt-3 text-[11px] text-muted">{tr.profiles.vanillaOnly}</p>}
           {loader !== "vanilla" && (
             <Field label={tr.profiles.loaderVersion}>
               {loaderUnavailable ? (

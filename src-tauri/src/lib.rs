@@ -15,6 +15,7 @@ mod modrinth;
 mod mojang;
 mod perf;
 mod servers;
+mod share;
 mod profiles;
 mod settings;
 mod worlds;
@@ -171,10 +172,65 @@ async fn save_settings(state: State<'_, AppState>, settings: Settings) -> AppRes
 
 // ------------------------------------------------------------ versions / install / launch
 
+/// Oldest version Viento offers at all (1.7 and older use a legacy asset layout).
+const OLDEST_VERSION: &str = "1.8";
+/// Mod loaders are only offered from this version on; older ones are vanilla only.
+const OLDEST_MODDED: &str = "1.12";
+
+#[derive(serde::Serialize)]
+struct VersionEntry {
+    id: String,
+    #[serde(rename = "type")]
+    kind: String,
+    mods_allowed: bool,
+}
+
+/// Manifest list (newest first) restricted to 1.8+, with the "mods allowed" flag (1.12+).
+async fn supported_versions(http: &reqwest::Client) -> AppResult<Vec<VersionEntry>> {
+    let all = mojang::version_list(http).await?;
+    let pos = |id: &str| all.iter().position(|v| v.id == id).unwrap_or(usize::MAX);
+    let (oldest, modded) = (pos(OLDEST_VERSION), pos(OLDEST_MODDED));
+    Ok(all
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i <= oldest)
+        .map(|(i, v)| VersionEntry { id: v.id.clone(), kind: v.kind.clone(), mods_allowed: i <= modded })
+        .collect())
+}
+
 #[tauri::command]
-async fn list_versions(state: State<'_, AppState>, include_snapshots: bool) -> AppResult<Vec<mojang::ManifestVersion>> {
-    let all = mojang::version_list(&state.http).await?;
-    Ok(all.into_iter().filter(|v| v.kind == "release" || (include_snapshots && v.kind == "snapshot")).collect())
+async fn list_versions(state: State<'_, AppState>, include_snapshots: bool) -> AppResult<Vec<VersionEntry>> {
+    Ok(supported_versions(&state.http)
+        .await?
+        .into_iter()
+        .filter(|v| v.kind == "release" || (include_snapshots && v.kind == "snapshot"))
+        .collect())
+}
+
+/// Enforces the version policy for a profile (1.8+, loaders 1.12+).
+async fn check_version_policy(http: &reqwest::Client, mc: &str, loader: &str) -> AppResult<()> {
+    let list = supported_versions(http).await?;
+    let v = list
+        .iter()
+        .find(|v| v.id == mc)
+        .ok_or_else(|| AppError::Other(format!("Minecraft {mc} is not supported (oldest: {OLDEST_VERSION})")))?;
+    if loader != "vanilla" && !v.mods_allowed {
+        return Err(AppError::Other(format!("mod loaders are available from {OLDEST_MODDED}; {mc} runs as vanilla")));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn create_share_code(state: State<'_, AppState>, profile_id: String) -> AppResult<share::ShareResult> {
+    let (p, dir) = profile_and_dir(&state, &profile_id).await?;
+    share::create(&state.http, &dir, &p.name, &p.mc_version, &p.loader, p.loader_version.as_deref()).await
+}
+
+#[tauri::command]
+async fn import_share_code(app: tauri::AppHandle, state: State<'_, AppState>, code: String) -> AppResult<String> {
+    let layout = state.layout().await;
+    let _g = state.profiles_lock.lock().await;
+    share::import(&app, &state.http, &layout.root, &code).await
 }
 
 async fn do_install(app: &tauri::AppHandle, state: &AppState, version: &str) -> AppResult<mojang::Installed> {
@@ -273,6 +329,7 @@ async fn install_with_loader(
     loader_version: Option<String>,
     profile_id: Option<&str>,
 ) -> AppResult<mojang::Installed> {
+    check_version_policy(&state.http, mc, loader).await?;
     match loader {
         "vanilla" => do_install(app, state, mc).await,
         "fabric" | "quilt" => {
@@ -857,6 +914,43 @@ fn selftest_modrinth(app: tauri::AppHandle) {
     });
 }
 
+/// Dev-only: share code round trip + version policy checks.
+#[cfg(debug_assertions)]
+fn selftest_share(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let root = state.layout().await.root;
+        let src = root.join("selftest-share");
+        let _ = std::fs::remove_dir_all(&src);
+        let mut new_id = None;
+        let r: AppResult<()> = async {
+            for (mc, l) in [("1.7.10", "vanilla"), ("1.8.9", "vanilla"), ("1.8.9", "fabric"), ("1.12.2", "forge"), ("26.3", "fabric")] {
+                println!("policy {mc} {l}: {}", match check_version_policy(&state.http, mc, l).await { Ok(()) => "ok".into(), Err(e) => format!("blocked ({e})") });
+            }
+            modrinth::install(&app, &state.http, &src, "mod", "1.21.4", "fabric", "modmenu", None).await?;
+            let res = share::create(&state.http, &src, "Share test", "1.21.4", "fabric", Some("0.16.14")).await?;
+            println!("code ({} chars, {} files, skipped {:?}): {}...", res.code.len(), res.count, res.skipped, &res.code[..40]);
+            let id = share::import(&app, &state.http, &root, &res.code).await?;
+            new_id = Some(id.clone());
+            let store = profiles::ProfileStore::open(&root);
+            let p = store.get(&id)?;
+            let n = std::fs::read_dir(store.dir(&id).join("mods")).map(|r| r.count()).unwrap_or(0);
+            println!("imported: {} {} {} {:?} mods={} (same: {})", p.name, p.mc_version, p.loader, p.loader_version, n, n == res.count);
+            Ok(())
+        }
+        .await;
+        if let Some(id) = new_id {
+            let _ = profiles::ProfileStore::open(&root).delete(&id, true);
+        }
+        let _ = std::fs::remove_dir_all(&src);
+        match r {
+            Ok(()) => println!("SELFTEST SHARE OK"),
+            Err(e) => println!("SELFTEST SHARE FAILED: {e}"),
+        }
+        app.exit(0);
+    });
+}
+
 /// Dev-only: light -> normal round trip on a throwaway Fabric profile folder.
 #[cfg(debug_assertions)]
 fn selftest_perf(app: tauri::AppHandle) {
@@ -1031,9 +1125,13 @@ pub fn run() {
             // The window starts hidden (no white flash). Self-tests keep it hidden so
             // they never steal focus from other apps.
             let headless = cfg!(debug_assertions)
-                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF"]
+                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE"]
                     .iter()
                     .any(|k| std::env::var(k).is_ok());
+            #[cfg(debug_assertions)]
+            if std::env::var("VIENTO_SELFTEST_SHARE").is_ok() {
+                selftest_share(app.handle().clone());
+            }
             #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_PERF").is_ok() {
                 selftest_perf(app.handle().clone());
@@ -1088,6 +1186,8 @@ pub fn run() {
             mr_search,
             connector_available,
             list_worlds,
+            create_share_code,
+            import_share_code,
             mr_versions,
             mr_install,
             list_content,

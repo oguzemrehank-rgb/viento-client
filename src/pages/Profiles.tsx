@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { Copy, Cpu, FolderOpen, Loader2, MoreHorizontal, Package, Pencil, Play, Plus, Share2, Trash2, Upload } from "lucide-react";
+import { Copy, Cpu, FolderOpen, KeyRound, Loader2, MoreHorizontal, Package, Pencil, Play, Plus, Share2, Trash2, Upload } from "lucide-react";
+import { ImportCodeDialog, ShareCodeDialog } from "../components/ShareDialogs";
 import { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n/tr";
 import { PageHeader } from "../components/PageHeader";
@@ -14,6 +15,8 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [sharing, setSharing] = useState<Profile | null>(null);
+  const [importingCode, setImportingCode] = useState(false);
 
   const importPack = async () => {
     const path = await openDialog({ multiple: false, filters: [{ name: "Modrinth modpack", extensions: ["mrpack"] }] });
@@ -57,6 +60,12 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
         subtitle={tr.profiles.subtitle}
         action={
           <div className="flex gap-2">
+            <button
+              onClick={() => setImportingCode(true)}
+              className="h-10 px-4 rounded-xl bg-panel border border-line text-sm flex items-center gap-2 text-muted hover:text-text"
+            >
+              <KeyRound size={16} /> {tr.share.importMenu}
+            </button>
             <button
               disabled={importing}
               onClick={importPack}
@@ -112,6 +121,7 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
                     { icon: Pencil, label: tr.profiles.edit, run: () => setDialog({ mode: "edit", profile: p }) },
                     { icon: Copy, label: tr.profiles.duplicate, run: () => guard(() => duplicate(p.id, `${p.name} (2)`)) },
                     { icon: FolderOpen, label: tr.profiles.openFolder, run: () => guard(() => openFolder(p.id)) },
+                    { icon: KeyRound, label: tr.share.menu, run: () => setSharing(p) },
                     { icon: Share2, label: tr.profiles.exportPack, run: () => exportPack(p) },
                     { icon: Trash2, label: tr.profiles.delete, danger: true, run: () => setConfirmDelete(p) },
                   ]}
@@ -131,6 +141,18 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
         ))}
       </div>
 
+      {sharing && <ShareCodeDialog profile={sharing} onClose={() => setSharing(null)} />}
+      {importingCode && (
+        <ImportCodeDialog
+          onClose={() => setImportingCode(false)}
+          onDone={async (id) => {
+            setImportingCode(false);
+            await reload();
+            select(id);
+            setNotice(tr.share.imported);
+          }}
+        />
+      )}
       {dialog?.mode === "create" && <ProfileDialog onClose={() => setDialog(null)} onSubmit={create} />}
       {dialog?.mode === "edit" && (
         <ProfileDialog initial={dialog.profile} onClose={() => setDialog(null)} onSubmit={(i) => update(dialog.profile.id, i)} />
