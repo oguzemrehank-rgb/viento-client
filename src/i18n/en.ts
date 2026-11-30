@@ -280,6 +280,21 @@ export const en: Strings = {
     suggestLight: "Our suggestion for your PC: Light",
     suggestNormal: "Our suggestion for your PC: Normal",
   },
+  visuals: {
+    title: "Suggested visual mods (instead of OptiFine, one click):",
+    install: "Install",
+    installed: "Installed",
+    notForVersion: "Not available for this version",
+    items: {
+      motionBlur: { name: "Motion blur", text: "Motion blur. Natural Motion Blur, otherwise PolyBlur." },
+      shaders: { name: "Shaders (Iris)", text: "Runs shader packs. Works with Sodium." },
+      connected: { name: "Connected textures", text: "Continuity: joins glass, bookshelves and similar blocks." },
+      dynamicLights: { name: "Dynamic lights", text: "LambDynamicLights: a torch in your hand lights up the area." },
+      optifinePacks: { name: "OptiFine pack support", text: "ETF + EMF (+ CIT): resource packs made for OptiFine work." },
+      skinLayers: { name: "3D skin layers", text: "3D Skin Layers: the outer skin layer looks 3D." },
+      rain: { name: "Rain effects", text: "Particle Rain: rain and snow particles." },
+    },
+  },
   importer: {
     menu: "Import from launcher",
     title: "Import from other launchers",

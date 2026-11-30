@@ -280,6 +280,21 @@ const trStrings = {
     suggestLight: "Bilgisayarına göre önerimiz: Hafif",
     suggestNormal: "Bilgisayarına göre önerimiz: Normal",
   },
+  visuals: {
+    title: "Önerilen görsel modlar (OptiFine yerine, tek tıkla):",
+    install: "Kur",
+    installed: "Kurulu",
+    notForVersion: "Bu sürüm için yok",
+    items: {
+      motionBlur: { name: "Motion blur", text: "Hareket bulanıklığı. Natural Motion Blur, yoksa PolyBlur." },
+      shaders: { name: "Shader'lar (Iris)", text: "Shader paketlerini çalıştırır. Sodium ile uyumlu." },
+      connected: { name: "Bağlantılı dokular", text: "Continuity: cam ve kitaplık gibi blokları birleştirir." },
+      dynamicLights: { name: "Dinamik ışık", text: "LambDynamicLights: elindeki meşale etrafı aydınlatır." },
+      optifinePacks: { name: "OptiFine paket desteği", text: "ETF + EMF (+ CIT): OptiFine'a göre yapılmış kaynak paketleri çalışır." },
+      skinLayers: { name: "3D skin katmanları", text: "3D Skin Layers: skinin dış katmanı 3 boyutlu görünür." },
+      rain: { name: "Yağmur efektleri", text: "Particle Rain: yağmur ve kar partikülleri." },
+    },
+  },
   importer: {
     menu: "Launcher'dan aktar",
     title: "Başka launcher'lardan aktar",

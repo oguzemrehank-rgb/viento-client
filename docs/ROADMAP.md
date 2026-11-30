@@ -67,5 +67,5 @@ Kopyalayarak (orijinale dokunmadan) yeni Viento profili olusturur: surum, yukley
 - Emote icin hazir acik kaynak secenek: Emotecraft (CC-BY-4.0 / kendi sunucusu var) entegrasyonu degerlendirilecek.
 
 ## Kucuk istekler (2026-11-30)
-- Motion blur: kendi shader'imizi yazmak yerine Modrinth'teki hazir modlar (Natural Motion Blur LGPL-3.0, PolyBlur) "Onerilen gorsel modlar" olarak tek tikla sunulur.
+- Motion blur: kendi shader'imizi yazmak yerine Modrinth'teki hazir modlar (Natural Motion Blur LGPL-3.0, PolyBlur) "Onerilen gorsel modlar" olarak tek tikla sunulur. YAPILDI 2026-12-01 (Mods sayfasi: motion blur, Iris, Continuity, LambDynamicLights, ETF+EMF+CIT, 3D Skin Layers, Particle Rain).
 - HUD menusu: gorunum (cam/seffaf/koyu), ton, boyut secenekleri + Discord destek dugmesi YAPILDI (26.3).

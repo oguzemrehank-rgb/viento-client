@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { AlertTriangle, ArrowUpCircle, Check, Download, ExternalLink, Loader2, Package, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
+import { VisualSuggestions } from "../components/VisualSuggestions";
 import { tr } from "../i18n/tr";
 import { isTauri } from "../lib/accounts";
 import { loaderLabel, useProfiles, type Loader } from "../lib/profiles";
@@ -406,6 +407,10 @@ export function ModsPage() {
               ))}
             </div>
           )}
+          {tab === "discover" && kind === "mod" && source === "modrinth" && query === "" && profileId &&
+            ["fabric", "quilt", "neoforge"].includes(selected?.loader ?? "") && (
+              <VisualSuggestions profileId={profileId} installedIds={installedProjects} onInstalled={() => loadInstalled(false)} />
+            )}
           {source === "curseforge" && !cfReady && <p className="mt-3 text-xs text-warn">{tr.mods.curseforgePending}</p>}
           {manual.length > 0 && (
             <div className="mt-3 rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs text-warn space-y-1">
