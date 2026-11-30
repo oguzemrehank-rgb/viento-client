@@ -41,6 +41,7 @@ Planned: NeoForge/Forge, Discord Rich Presence, launcher auto-update. See [docs/
 - Developer: **Yokedicibler**
 - Email: **vientoclient@gmail.com**
 - Issues and suggestions: [GitHub Issues](https://github.com/oguzemrehank-rgb/viento-client/issues)
+- Discord: https://discord.gg/xdGpfyGgcD
 
 ## License
 
