@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Viento Client</title>
+<meta name="description" content="Viento Client - Minecraft: Java Edition için ücretsiz, açık kaynaklı, hafif launcher. Free, open-source, lightweight launcher for Minecraft: Java Edition.">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<meta property="og:title" content="Viento Client">
+<meta property="og:description" content="Free, open-source launcher for Minecraft: Java Edition.">
+<meta property="og:image" content="img/logo-1024.png">
+<style>
+  :root {
+    --bg: #0a0e13; --panel: #11171f; --panel2: #18202b; --line: #232d3a;
+    --text: #e8eef5; --muted: #8b98a9; --accent: #3ec5e8; --accent2: #7c8cff; --warn: #f5b546;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  header { position: sticky; top: 0; z-index: 10; background: rgba(10,14,19,.85); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; gap: 16px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); }
+  .brand img { width: 30px; height: 30px; }
+  .brand span { color: var(--muted); font-weight: 400; }
+  nav { margin-left: auto; display: flex; gap: 18px; align-items: center; font-size: 14px; }
+  nav a { color: var(--muted); }
+  nav a:hover { color: var(--text); text-decoration: none; }
+  .lang { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+  .hero { position: relative; overflow: hidden; padding: 80px 0 60px; }
+  .hero::before { content: ""; position: absolute; inset: -40% -10% auto auto; width: 720px; height: 720px; background: radial-gradient(closest-side, rgba(62,197,232,.18), transparent); pointer-events: none; }
+  .hero::after { content: ""; position: absolute; inset: auto auto -50% -15%; width: 640px; height: 640px; background: radial-gradient(closest-side, rgba(124,140,255,.14), transparent); pointer-events: none; }
+  .hero .wrap { position: relative; display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; }
+  h1 { font-size: clamp(36px, 5vw, 56px); line-height: 1.1; margin: 0 0 16px; letter-spacing: -.02em; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lead { color: var(--muted); font-size: 18px; margin: 0 0 28px; }
+  .btns { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 20px; border-radius: 12px; font-weight: 600; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  .btn:hover { text-decoration: none; border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: #04202a; border-color: var(--accent); }
+  .btn.primary.disabled { opacity: .55; pointer-events: none; }
+  .note { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .shot { border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.5); width: 100%; display: block; }
+  section { padding: 64px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 30px; margin: 0 0 8px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); margin: 0 0 32px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: rgba(245,181,70,.15); color: var(--warn); font-weight: 600; }
+  .list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 32px; padding: 0; margin: 0; list-style: none; }
+  .list li { padding-left: 22px; position: relative; color: var(--muted); }
+  .list li::before { content: ""; position: absolute; left: 0; top: 10px; width: 10px; height: 2px; background: var(--accent); border-radius: 2px; }
+  .list b { color: var(--text); font-weight: 600; }
+  .discord { display: flex; align-items: center; justify-content: space-between; gap: 20px; background: linear-gradient(135deg, rgba(88,101,242,.25), rgba(62,197,232,.12)); border: 1px solid var(--line); border-radius: 18px; padding: 28px; }
+  .discord h2 { font-size: 24px; }
+  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 13px; }
+  footer .legal { margin-top: 14px; font-size: 12px; opacity: .85; }
+  [data-en] { display: none; }
+  html[lang="en"] [data-tr] { display: none; }
+  html[lang="en"] [data-en] { display: revert; }
+  @media (max-width: 860px) {
+    .hero .wrap { grid-template-columns: 1fr; }
+    .grid { grid-template-columns: 1fr 1fr; }
+    .list { grid-template-columns: 1fr; }
+    nav a.hide-sm { display: none; }
+  }
+  @media (max-width: 560px) {
+    .grid { grid-template-columns: 1fr; }
+    .discord { flex-direction: column; align-items: flex-start; }
+    .brand span { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="img/logo.svg" alt="">Viento <span>Client</span></a>
+    <nav>
+      <a class="hide-sm" href="#features"><span data-tr>Özellikler</span><span data-en>Features</span></a>
+      <a class="hide-sm" href="#privacy"><span data-tr>Gizlilik</span><span data-en>Privacy</span></a>
+      <a href="https://github.com/oguzemrehank-rgb/viento-client">GitHub</a>
+      <button class="lang" id="lang" type="button">EN</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <h1 data-tr>Rüzgar gibi <em>hafif</em> bir Minecraft launcher'ı.</h1>
+        <h1 data-en>A Minecraft launcher as <em>light</em> as the wind.</h1>
+        <p class="lead" data-tr>Viento Client; Microsoft girişi, profiller, Modrinth ve CurseForge'dan tek tıkla mod, kendi HUD modu ve Türkçe/İngilizce arayüzüyle ücretsiz ve açık kaynaklı bir Minecraft: Java Edition launcher'ıdır.</p>
+        <p class="lead" data-en>Viento Client is a free, open-source launcher for Minecraft: Java Edition with Microsoft sign-in, profiles, one-click mods from Modrinth and CurseForge, its own HUD mod and a Turkish/English interface.</p>
+        <div class="btns">
+          <a class="btn primary disabled" id="download" href="https://github.com/oguzemrehank-rgb/viento-client/releases/latest">
+            <span data-tr>Windows için indir</span><span data-en>Download for Windows</span>
+          </a>
+          <a class="btn" href="https://discord.gg/wqxzdGCrwm">Discord</a>
+        </div>
+        <p class="note" id="dlnote"><span data-tr>Yakında: ilk sürüm Mojang onayından sonra yayınlanacak.</span><span data-en>Coming soon: the first release ships after Mojang's approval.</span></p>
+      </div>
+      <img class="shot" src="img/home.jpg" alt="Viento Client">
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2><span data-tr>Neler var?</span><span data-en>What's inside</span></h2>
+      <p class="sub"><span data-tr>Kurulum ~3 MB. Oyun dosyaları doğrudan Mojang'dan, modlar Modrinth/CurseForge'dan iner.</span><span data-en>~3 MB installer. Game files come straight from Mojang, mods from Modrinth/CurseForge.</span></p>
+      <div class="grid">
+        <div class="card"><h3><i class="dot"></i><span data-tr>Microsoft girişi</span><span data-en>Microsoft sign-in</span></h3><p data-tr>Resmi Microsoft sayfasıyla giriş, birden çok hesap. Oyunu satın almış hesaplar oynar.</p><p data-en>Sign in on the official Microsoft page, multiple accounts. Only accounts that own the game can play.</p></div>
+        <div class="card"><h3><i class="dot"></i><span data-tr>Profiller</span><span data-en>Profiles</span></h3><p data-tr>Vanilla, Fabric, Quilt, NeoForge, Forge. 1.8.9 Forge PvP desteği. Paylaşım kodlarıyla profil paylaş.</p><p data-en>Vanilla, Fabric, Quilt, NeoForge, Forge. 1.8.9 Forge for PvP. Share profiles with share codes.</p></div>
+        <div class="card"><h3><i class="dot"></i><span data-tr>Mod tarayıcısı</span><span data-en>Mod browser</span></h3><p data-tr>Mod, resource pack, shader, datapack ve modpack; bağımlılıklar ve güncellemeler otomatik.</p><p data-en>Mods, resource packs, shaders, datapacks and modpacks with automatic dependencies and updates.</p></div>
+        <div class="card"><h3><i class="dot"></i>Viento HUD</h3><p data-tr>FPS, CPS, tuşlar, koordinat, zırh, zoom ve 30'dan fazla modül; sürükle-bırak editör. Hypixel'de güvenli mod.</p><p data-en>FPS, CPS, keystrokes, coordinates, armor, zoom and 30+ modules with a drag-and-drop editor. Server-safe mode on Hypixel.</p></div>
+        <div class="card"><h3><i class="dot"></i><span data-tr>Hafif / Normal mod</span><span data-en>Light / Normal mode</span></h3><p data-tr>Zayıf bilgisayarlar için optimizasyon modları ve düşük ayarlar tek tıkla.</p><p data-en>Optimization mods and lighter settings for low-end PCs in one click.</p></div>
+        <div class="card"><h3><i class="dot"></i><span data-tr>Başka launcher'lardan aktar</span><span data-en>Import from other launchers</span></h3><p data-tr>Resmi launcher, Prism, MultiMC, Modrinth App, CurseForge, ATLauncher, GDLauncher, Lunar ve daha fazlası.</p><p data-en>Official launcher, Prism, MultiMC, Modrinth App, CurseForge, ATLauncher, GDLauncher, Lunar and more.</p></div>
+        <div class="card"><h3><i class="dot"></i>Skin</h3><p data-tr>3D önizleme, piksel editörü, resmi Minecraft profiline yükleme ve pelerin seçimi.</p><p data-en>3D preview, pixel editor, upload to your official Minecraft profile and cape picker.</p></div>
+        <div class="card"><h3><i class="dot"></i><span data-tr>Sunucular ve dünyalar</span><span data-en>Servers and worlds</span></h3><p data-tr>Canlı sunucu durumu, tek tıkla bağlan; dünya yedekleri ve galeri.</p><p data-en>Live server status, one-click join; world backups and a screenshot gallery.</p></div>
+        <div class="card"><h3><i class="dot"></i><span data-tr>Uyumluluk köprüsü</span><span data-en>Compatibility bridge</span> <span class="tag"><span data-tr>Deneysel</span><span data-en>Experimental</span></span></h3><p data-tr>Fabric modlarını NeoForge/Forge'da (Connector), NeoForge modlarını Fabric'te (Kilt) dene; dünyalar otomatik yedeklenir.</p><p data-en>Try Fabric mods on NeoForge/Forge (Connector) and NeoForge mods on Fabric (Kilt); worlds are backed up automatically.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="privacy">
+    <div class="wrap">
+      <h2><span data-tr>Gizlilik ve kurallar</span><span data-en>Privacy and rules</span></h2>
+      <p class="sub"><span data-tr>Kısaca: verin senin bilgisayarında kalır.</span><span data-en>In short: your data stays on your computer.</span></p>
+      <ul class="list" data-tr>
+        <li><b>Telemetri, reklam, takip yok.</b> Viento'nun kendi sunucusu yok.</li>
+        <li><b>Giriş bilgileri</b> yalnızca bilgisayarında, Windows ile şifreli saklanır.</li>
+        <li><b>Çevrimdışı / crack mod yok.</b> Oyunu satın almış hesap gerekir.</li>
+        <li><b>Mod yazarlarına saygı:</b> modlar kendi sitelerinden iner, indirme sayıları yazarlara gider.</li>
+        <li><b>Satılık pelerin / kozmetik yok.</b></li>
+        <li><b>Açık kaynak (MIT):</b> kodun tamamı GitHub'da.</li>
+      </ul>
+      <ul class="list" data-en>
+        <li><b>No telemetry, ads or tracking.</b> Viento has no servers of its own.</li>
+        <li><b>Sign-in tokens</b> stay on your PC, encrypted by Windows.</li>
+        <li><b>No offline / cracked mode.</b> You need an account that owns the game.</li>
+        <li><b>Fair to mod authors:</b> mods download from their own sites, so authors keep their stats.</li>
+        <li><b>No paid capes or cosmetics.</b></li>
+        <li><b>Open source (MIT):</b> all code is on GitHub.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="discord">
+        <div>
+          <h2><span data-tr>Topluluğa katıl</span><span data-en>Join the community</span></h2>
+          <p class="sub" style="margin:0"><span data-tr>Haberler, öneriler ve destek Discord sunucumuzda.</span><span data-en>News, ideas and support on our Discord server.</span></p>
+        </div>
+        <a class="btn primary" href="https://discord.gg/wqxzdGCrwm"><span data-tr>Discord'a katıl</span><span data-en>Join Discord</span></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>Viento Client · Yokedicibler · <a href="mailto:vientoclient@gmail.com">vientoclient@gmail.com</a> · <a href="https://github.com/oguzemrehank-rgb/viento-client">GitHub</a></div>
+    <div class="legal">
+      <div>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</div>
+      <div>RESMİ BİR MINECRAFT ÜRÜNÜ DEĞİLDİR. MOJANG VEYA MICROSOFT TARAFINDAN ONAYLANMAMIŞTIR VE MOJANG VEYA MICROSOFT İLE İLİŞKİLİ DEĞİLDİR.</div>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // Language: saved choice, else browser language.
+  var root = document.documentElement;
+  var saved = null;
+  try { saved = localStorage.getItem("viento.site.lang"); } catch (e) {}
+  setLang(saved || ((navigator.language || "").toLowerCase().indexOf("tr") === 0 ? "tr" : "en"));
+  document.getElementById("lang").onclick = function () {
+    var next = root.lang === "tr" ? "en" : "tr";
+    setLang(next);
+    try { localStorage.setItem("viento.site.lang", next); } catch (e) {}
+  };
+  function setLang(l) {
+    root.lang = l;
+    document.getElementById("lang").textContent = l === "tr" ? "EN" : "TR";
+  }
+  // Enable the download button once a public release exists.
+  fetch("https://api.github.com/repos/oguzemrehank-rgb/viento-client/releases/latest")
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (rel) {
+      if (!rel || !rel.assets) return;
+      var exe = rel.assets.filter(function (a) { return /setup\.exe$/i.test(a.name); })[0];
+      var btn = document.getElementById("download");
+      btn.href = exe ? exe.browser_download_url : rel.html_url;
+      btn.classList.remove("disabled");
+      document.getElementById("dlnote").innerHTML = (root.lang === "tr" ? "Sürüm " : "Version ") + rel.tag_name;
+    })
+    .catch(function () {});
+</script>
+</body>
+</html>

@@ -8,16 +8,20 @@ A free, open-source desktop launcher for **Minecraft: Java Edition**, built with
 
 - **Microsoft account sign-in** (Microsoft OAuth -> Xbox Live -> XSTS -> Minecraft Services), multiple accounts, player head and name in the title bar
 - **Ownership check** before every launch - there is no offline, cracked or demo mode
-- **Profiles:** vanilla, Fabric and Quilt; separate versions, mods, worlds and settings; duplicate, import/export
+- **Profiles:** vanilla, Fabric, Quilt, NeoForge and Forge (plus 1.8.9 Forge for PvP); separate versions, mods, worlds and settings; duplicate, share codes, import from 15 other launchers
 - **Mod browser:** Modrinth search with automatic dependencies, updates, enable/disable; resource packs, shaders, **datapacks** (installed per world, with an automatic world backup first) and **modpacks**; CurseForge support switches on when an API key is configured
 - **Light / Normal performance mode:** Light adds well-known optimization mods and lowers heavy video settings; switching back removes only what Viento added
-- **Viento HUD** (own Fabric mod, 1.21.4): FPS, CPS, keystrokes, coordinates, armor, potion effects, speed, ping, clock, zoom, toggle sprint, module menu (Right Shift) and drag-and-drop HUD editor
+- **Viento HUD** (own Fabric mod, 1.21.4): 36 modules (FPS, CPS, keystrokes, coordinates, armor, potion effects, zoom, toggle sprint and more), per-module styles, drag-and-drop editor, server-safe mode on Hypixel
+- **Skins:** 3D preview, pixel editor, upload to your official profile, cape picker
+- **Compatibility (experimental):** Fabric mods on NeoForge/Forge via Sinytra Connector, NeoForge/Forge mods on Fabric via Kilt, with automatic world backups
+- **Screenshot gallery** per profile
 - **Servers:** live status (players, ping, MOTD) and one-click join
 - **Worlds:** list, size, backups
+- Home page news and Discord button, launcher auto-update
 - Automatic Java download (8 / 21 / 25) from Mojang, SHA1-verified parallel downloads, download speed limit, game log and crash report summary
 - Turkish and English interface, 2.7 MB installer
 
-Planned: NeoForge/Forge, Discord Rich Presence, launcher auto-update. See [docs/COMPARISON.md](docs/COMPARISON.md).
+Planned: Discord Rich Presence, Viento HUD for 26.x. See [docs/COMPARISON.md](docs/COMPARISON.md).
 
 ## How sign-in and data work
 
