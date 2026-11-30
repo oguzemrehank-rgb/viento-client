@@ -24,6 +24,12 @@ pub struct Settings {
     pub emotes: bool,
     /// Cosmetica (free capes/cosmetics, third-party servers) on Fabric/Quilt profiles.
     pub cosmetics: bool,
+    /// Smart optimization: core optimization mods + mods/options for the PC's weak areas.
+    pub optimization: bool,
+    /// Last hardware scan (read locally, never sent anywhere).
+    pub hardware: Option<crate::hardware::Hardware>,
+    /// Weak areas, from the scan or chosen by the player.
+    pub hw_categories: Option<crate::hardware::Categories>,
 }
 
 impl Default for Settings {
@@ -38,6 +44,9 @@ impl Default for Settings {
             discord_rpc: true,
             emotes: true,
             cosmetics: false,
+            optimization: true,
+            hardware: None,
+            hw_categories: None,
         }
     }
 }

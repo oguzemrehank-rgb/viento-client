@@ -8,6 +8,7 @@ mod download;
 mod dpapi;
 mod error;
 mod extras;
+mod hardware;
 mod forge;
 mod hud;
 mod importer;
@@ -806,12 +807,14 @@ async fn install_profile(app: tauri::AppHandle, state: State<'_, AppState>, id: 
 
 /// Brings one profile in line with the global performance mode and the Viento HUD setting.
 async fn apply_perf_to_profile(app: &tauri::AppHandle, state: &AppState, p: &profiles::Profile) -> AppResult<()> {
-    let (mode, hud_on, emotes, cosmetics) = {
+    let (mode, hud_on, emotes, cosmetics, opt_on, cats) = {
         let s = state.settings.lock().await;
-        (s.performance_mode.clone().unwrap_or_else(|| "normal".into()), s.viento_hud, s.emotes, s.cosmetics)
+        let cats = s.hw_categories.clone().or_else(|| s.hardware.as_ref().map(hardware::classify)).unwrap_or_default();
+        (s.performance_mode.clone().unwrap_or_else(|| "normal".into()), s.viento_hud, s.emotes, s.cosmetics, s.optimization, cats)
     };
     let dir = state.profiles().await.dir(&p.id);
-    perf::apply(app, &state.http, &dir, &p.mc_version, &p.loader, &mode).await?;
+    let (mods, opts) = if opt_on { (hardware::plan_mods(&cats), hardware::plan_options(&cats)) } else { (vec![], vec![]) };
+    perf::apply(app, &state.http, &dir, &p.mc_version, &p.loader, &mode, &mods, &opts).await?;
     hud::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, hud_on, &mode).await?;
     extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::EMOTES, emotes).await?;
     extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::COSMETICS, cosmetics).await
@@ -993,6 +996,68 @@ async fn set_performance_mode(app: tauri::AppHandle, state: State<'_, AppState>,
     {
         let mut s = state.settings.lock().await;
         s.performance_mode = Some(mode.clone());
+        settings::save(&state.settings_path, &s)?;
+    }
+    let list = state.profiles().await.list.clone();
+    let total = list.len() as u64;
+    for (i, p) in list.iter().enumerate() {
+        download::emit(&app, "perf", i as u64, total);
+        apply_perf_to_profile(&app, &state, p).await?;
+    }
+    download::emit(&app, "done", total, total);
+    Ok(settings_view(&state).await)
+}
+
+#[derive(serde::Serialize)]
+struct ScanResult {
+    hardware: hardware::Hardware,
+    categories: hardware::Categories,
+    mods: Vec<String>,
+    ram_mb: u32,
+}
+
+fn scan_result(h: hardware::Hardware, c: hardware::Categories) -> ScanResult {
+    let mods = hardware::plan_mods(&c).into_iter().map(String::from).collect();
+    let ram_mb = hardware::recommended_ram(h.ram_mb);
+    ScanResult { hardware: h, categories: c, mods, ram_mb }
+}
+
+/// Reads this PC's hardware (locally; the optional ping only opens a connection to Mojang),
+/// saves it, sets the recommended RAM and returns the plan.
+#[tauri::command]
+async fn scan_hardware(state: State<'_, AppState>, with_ping: bool) -> AppResult<ScanResult> {
+    let mut h = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| AppError::Other(e.to_string()))?;
+    if with_ping {
+        h.ping_ms = hardware::ping().await;
+    }
+    let c = hardware::classify(&h);
+    let r = scan_result(h.clone(), c.clone());
+    let mut s = state.settings.lock().await;
+    s.hardware = Some(h);
+    s.hw_categories = Some(c);
+    s.ram_mb = r.ram_mb;
+    settings::save(&state.settings_path, &s)?;
+    Ok(r)
+}
+
+/// Current plan (from the saved scan / chosen categories) without scanning again.
+#[tauri::command]
+async fn optimization_plan(state: State<'_, AppState>) -> AppResult<Option<ScanResult>> {
+    let s = state.settings.lock().await;
+    let Some(h) = s.hardware.clone() else { return Ok(None) };
+    let c = s.hw_categories.clone().unwrap_or_else(|| hardware::classify(&h));
+    Ok(Some(scan_result(h, c)))
+}
+
+/// Turns smart optimization on/off and/or changes the weak areas, then updates every profile.
+#[tauri::command]
+async fn set_optimization(app: tauri::AppHandle, state: State<'_, AppState>, enabled: bool, categories: Option<hardware::Categories>) -> AppResult<SettingsView> {
+    {
+        let mut s = state.settings.lock().await;
+        s.optimization = enabled;
+        if categories.is_some() {
+            s.hw_categories = categories;
+        }
         settings::save(&state.settings_path, &s)?;
     }
     let list = state.profiles().await.list.clone();
@@ -1202,10 +1267,17 @@ fn selftest_perf(app: tauri::AppHandle) {
             modrinth::install(&app, &state.http, &dir, "mod", "1.21.4", "fabric", "modmenu", None).await?;
             let user_mods = list(&dir);
             println!("player mods: {user_mods:?}");
-            perf::apply(&app, &state.http, &dir, "1.21.4", "fabric", "light").await?;
+            let hw = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
+            let cats = hardware::classify(&hw);
+            println!("this PC: {hw:?}");
+            println!("categories: {cats:?} -> ram {} MB", hardware::recommended_ram(hw.ram_mb));
+            let weak = hardware::Categories { weak_gpu: true, weak_cpu: true, low_ram: true, slow_net: true, strong: false };
+            let mods = hardware::plan_mods(&weak);
+            let opts = hardware::plan_options(&weak);
+            perf::apply(&app, &state.http, &dir, "1.21.4", "fabric", "light", &mods, &opts).await?;
             let light = list(&dir);
             println!("after light: {} mods; options: {}", light.len(), std::fs::read_to_string(dir.join("options.txt")).unwrap_or_default().replace('\n', " | "));
-            perf::apply(&app, &state.http, &dir, "1.21.4", "fabric", "normal").await?;
+            perf::apply(&app, &state.http, &dir, "1.21.4", "fabric", "normal", &[], &[]).await?;
             let normal = list(&dir);
             println!("after normal: {normal:?}");
             println!("options now: {}", std::fs::read_to_string(dir.join("options.txt")).unwrap_or_default().replace('\n', " | "));
@@ -1459,6 +1531,9 @@ pub fn run() {
             open_profile_folder,
             install_profile,
             set_performance_mode,
+            scan_hardware,
+            optimization_plan,
+            set_optimization,
             hud_supported,
             get_news,
             skin_profile,

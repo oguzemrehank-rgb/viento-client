@@ -6,6 +6,7 @@ import { PageHeader } from "../components/PageHeader";
 import { Logo } from "../components/TitleBar";
 import { isTauri } from "../lib/accounts";
 import { PerfModeCards, type PerfMode } from "../components/PerfModePicker";
+import { SmartOptimization } from "../components/SmartOptimization";
 import { Loader2 } from "lucide-react";
 
 interface AppInfo {
@@ -160,6 +161,12 @@ export function SettingsPage() {
             ))}
           </div>
           <p className="text-[11px] text-muted">{tr.settings.downloadLimitHint}</p>
+        </div>
+      </Section>
+
+      <Section title={tr.opt.title}>
+        <div className="pb-4">
+          <SmartOptimization onScanned={async () => apply(await invoke<SettingsView>("get_settings"))} />
         </div>
       </Section>
 

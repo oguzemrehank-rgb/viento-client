@@ -3,6 +3,7 @@ import { Feather, Gauge, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { tr } from "../i18n/tr";
 import { isTauri } from "../lib/accounts";
+import { SmartOptimization, type ScanResult } from "./SmartOptimization";
 
 export type PerfMode = "light" | "normal";
 
@@ -33,6 +34,7 @@ export function PerfModeCards({ value, onPick, busy }: { value: PerfMode | null;
 export function FirstRunPerf() {
   const [needed, setNeeded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [suggestion, setSuggestion] = useState<PerfMode | null>(null);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -42,6 +44,11 @@ export function FirstRunPerf() {
   }, []);
 
   if (!needed) return null;
+
+  const suggest = (r: ScanResult) => {
+    const c = r.categories;
+    setSuggestion(c.weak_gpu || (c.weak_cpu && c.low_ram) ? "light" : "normal");
+  };
 
   const pick = async (m: PerfMode) => {
     setBusy(true);
@@ -55,10 +62,14 @@ export function FirstRunPerf() {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 grid place-items-center p-6">
-      <div className="w-full max-w-xl rounded-2xl bg-panel border border-line p-6 space-y-4">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-panel border border-line p-6 space-y-4">
         <h2 className="text-xl font-bold">{tr.perf.firstTitle}</h2>
         <p className="text-sm text-muted">{tr.perf.firstText}</p>
-        <PerfModeCards value={null} onPick={pick} busy={busy} />
+        <h3 className="text-sm font-semibold">{tr.opt.firstScan}</h3>
+        <SmartOptimization onScanned={suggest} />
+        <h3 className="text-sm font-semibold pt-2">{tr.opt.firstMode}</h3>
+        {suggestion && <p className="text-xs text-good">{suggestion === "light" ? tr.opt.suggestLight : tr.opt.suggestNormal}</p>}
+        <PerfModeCards value={suggestion} onPick={pick} busy={busy} />
         {busy && (
           <p className="text-xs text-muted flex items-center gap-2">
             <Loader2 size={14} className="animate-spin" /> {tr.perf.applying}
