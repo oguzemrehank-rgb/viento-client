@@ -1295,6 +1295,15 @@ fn selftest(app: tauri::AppHandle, version: String) {
                             .map(|a| if a.len() > 160 { format!("{}...", &a[..160]) } else { a.clone() })
                             .collect();
                         println!("args: {}", shown.join(" | "));
+                        if hud::supported(mc, loader) {
+                            let d = layout.root.join("selftest-hud");
+                            let _ = std::fs::remove_dir_all(&d);
+                            match hud::ensure(&app, &state.http, &d, mc, loader, true, "normal").await {
+                                Ok(()) => println!("hud jar: {} bytes", std::fs::metadata(d.join("mods/viento-hud.jar")).map(|m| m.len()).unwrap_or(0)),
+                                Err(e) => println!("HUD ENSURE FAILED: {e}"),
+                            }
+                            let _ = std::fs::remove_dir_all(&d);
+                        }
                         0
                     }
                     Err(e) => {

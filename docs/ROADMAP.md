@@ -51,3 +51,11 @@ Kopyalayarak (orijinale dokunmadan) yeni Viento profili olusturur: surum, yukley
 - Viento HUD'u 26.x'e tasima (Mojang isimleri, yeni Loom/Gradle 9).
 - Mojang onayi gelince: giris + oyunu acma + HUD + skin testleri.
 - (Belki) 1.8.9 Forge istisnasi (PvP oyunculari).
+
+## Asama 9 - Donanima gore otomatik optimizasyon (kullanici istegi 2026-11-30)
+- OptiFine onerilmez/kurulmaz; her zaman modlu yol (Sodium vb. daha iyi).
+- Kurulumda (veya sonradan) soru: bilgisayar ozellikleri. Izinle otomatik tespit (CPU, cekirdek, RAM, GPU/VRAM, disk; istege bagli internet hizi/ping), sadece yerelde, hicbir yere gonderilmez.
+- Oyuncu kategorilere ayrilir (orn. zayif CPU / az RAM / zayif GPU / yavas internet / guclu PC) ve zayif tarafina gore modlar otomatik kurulur + ayarlar (render mesafesi, RAM -Xmx, JVM bayraklari).
+- Her zaman kurulu cekirdek: Sodium, Lithium, FerriteCore, ImmediatelyFast, EntityCulling, ModernFix vb. (surume gore). Kategoriye gore ekler.
+- Arastirma: FPS/MS modlarini surum ve yukleyiciye gore kategorile (Fabric + NeoForge esdegerleri), cakismalari isaretle.
+- Mevcut Light/Normal mod (perf.rs) bunun temeli; genisletilecek.

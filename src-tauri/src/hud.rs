@@ -1,4 +1,4 @@
-// Keeps the bundled Viento HUD mod in compatible profiles (Fabric/Quilt 1.21.4)
+// Keeps the bundled Viento HUD mod in compatible profiles (Fabric/Quilt 1.21.4 and 26.3)
 // when enabled, and removes only that file when disabled or incompatible.
 
 use crate::download;
@@ -10,10 +10,15 @@ use tauri::{AppHandle, Manager};
 
 const FILE: &str = "viento-hud.jar";
 const FABRIC_API: &str = "P7dR8mSH";
-pub const SUPPORTED_MC: &[&str] = &["1.21.4"];
+/// Game version -> bundled jar. 1.21.4 uses the Yarn build (client-mod), 26.x the Mojang-names build (client-mod-26).
+pub const BUILDS: &[(&str, &str)] = &[("1.21.4", "resources/viento-hud.jar"), ("26.3", "resources/viento-hud-26.3.jar")];
+
+fn bundled_jar(mc: &str) -> Option<&'static str> {
+    BUILDS.iter().find(|(v, _)| *v == mc).map(|(_, p)| *p)
+}
 
 pub fn supported(mc: &str, loader: &str) -> bool {
-    (loader == "fabric" || loader == "quilt") && SUPPORTED_MC.contains(&mc)
+    (loader == "fabric" || loader == "quilt") && bundled_jar(mc).is_some()
 }
 
 pub async fn ensure(app: &AppHandle, http: &Client, profile_dir: &Path, mc: &str, loader: &str, enabled: bool, mode: &str) -> AppResult<()> {
@@ -36,7 +41,7 @@ pub async fn ensure(app: &AppHandle, http: &Client, profile_dir: &Path, mc: &str
     }
     let src = app
         .path()
-        .resolve("resources/viento-hud.jar", tauri::path::BaseDirectory::Resource)
+        .resolve(bundled_jar(mc).unwrap_or_default(), tauri::path::BaseDirectory::Resource)
         .map_err(|e| AppError::Other(e.to_string()))?;
     let bundled = std::fs::read(&src).map_err(|e| AppError::Storage(format!("bundled HUD mod missing: {e}")))?;
     let current = std::fs::read(&target).ok();

@@ -41,7 +41,8 @@
                    "shortDescription":  "Viento Client",
                    "copyright":  "MIT License. Not an official Minecraft product.",
                    "resources":  [
-                                     "resources/viento-hud.jar"
+                                     "resources/viento-hud.jar",
+                                     "resources/viento-hud-26.3.jar"
                                  ],
                    "icon":  [
                                 "icons/32x32.png",

@@ -38,3 +38,8 @@ client-mod/build/
 client-mod/run/
 CLAUDE.md
 .secrets/
+client-mod-26/.gradle/
+client-mod-26/.gradle-home/
+client-mod-26/.tmp/
+client-mod-26/build/
+client-mod-26/run/
