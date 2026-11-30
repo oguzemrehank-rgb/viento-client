@@ -131,7 +131,6 @@ public abstract class HudModule {
         int height = tr.fontHeight + 6;
         if (background) {
             ctx.fill(x, y, x + width, y + height, BG);
-            ctx.fill(x, y, x + 2, y + height, ACCENT);
         }
         ctx.drawText(tr, text, x + 5, y + 4, textColor(), shadow);
         w = width;

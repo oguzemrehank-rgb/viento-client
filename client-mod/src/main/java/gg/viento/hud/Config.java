@@ -36,6 +36,7 @@ public final class Config {
         try {
             if (!Files.exists(file())) return;
             JsonObject root = GSON.fromJson(Files.readString(file(), StandardCharsets.UTF_8), JsonObject.class);
+            if (root.has("_menu")) gg.viento.hud.screen.MenuStyle.read(root.getAsJsonObject("_menu"));
             for (HudModule m : Modules.ALL) {
                 if (!root.has(m.id)) continue;
                 JsonObject o = root.getAsJsonObject(m.id);
@@ -69,6 +70,7 @@ public final class Config {
             o.addProperty("scale", m.scale);
             root.add(m.id, o);
         }
+        root.add("_menu", gg.viento.hud.screen.MenuStyle.write());
         try {
             Files.writeString(file(), GSON.toJson(root), StandardCharsets.UTF_8);
         } catch (IOException e) {
