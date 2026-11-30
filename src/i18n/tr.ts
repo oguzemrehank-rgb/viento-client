@@ -64,6 +64,7 @@ const trStrings = {
     loader: "Mod yükleyici",
     loaderVersion: "Yükleyici sürümü",
     vanillaOnly: "1.12'den eski sürümler vanilla (mod yükleyicisiz) açılır. Mod istiyorsan 1.12 veya daha yeni bir sürüm seç.",
+    forgeOnly: "1.8.9 istisnası: PvP oyuncuları için sadece Forge desteklenir (Fabric/Quilt/NeoForge yok).",
     loaderLatest: "En son kararlı sürüm (otomatik)",
     loaderUnavailable: "Bu mod yükleyici seçilen oyun sürümünü desteklemiyor.",
     color: "Renk",

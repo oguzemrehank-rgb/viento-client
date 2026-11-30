@@ -65,6 +65,7 @@ export const en: Strings = {
     loader: "Mod loader",
     loaderVersion: "Loader version",
     vanillaOnly: "Versions older than 1.12 run as vanilla (no mod loader). Pick 1.12 or newer for mods.",
+    forgeOnly: "1.8.9 exception: only Forge is supported (for PvP players).",
     loaderLatest: "Latest stable (automatic)",
     loaderUnavailable: "This mod loader does not support the selected game version.",
     color: "Color",

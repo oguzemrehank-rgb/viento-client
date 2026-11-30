@@ -9,6 +9,7 @@ interface McVersion {
   id: string;
   type: string;
   mods_allowed: boolean;
+  forge_only?: boolean;
 }
 
 /** Loaders that are implemented in the backend so far. */
@@ -58,10 +59,14 @@ export function ProfileDialog({
 
   const loaderUnavailable = loader !== "vanilla" && loaderVersions !== null && loaderVersions.length === 0;
   // Versions older than 1.12 are vanilla only.
-  const modsAllowed = versions.find((v) => v.id === version)?.mods_allowed ?? true;
+  const cur = versions.find((v) => v.id === version);
+  const modsAllowed = cur?.mods_allowed ?? true;
+  const forgeOnly = !!cur?.forge_only; // 1.8.9 exception: Forge only
+  const loaderOk = (l: Loader) => l === "vanilla" || modsAllowed || (forgeOnly && l === "forge");
   useEffect(() => {
-    if (!modsAllowed && loader !== "vanilla") setLoader("vanilla");
-  }, [modsAllowed, loader]);
+    if (!loaderOk(loader)) setLoader("vanilla");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modsAllowed, forgeOnly, loader]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -145,7 +150,7 @@ export function ProfileDialog({
           <Field label={tr.profiles.loader}>
             <div className="grid grid-cols-5 gap-2">
               {(Object.keys(loaderLabel) as Loader[]).map((l) => {
-                const ok = SUPPORTED_LOADERS.includes(l) && (l === "vanilla" || modsAllowed);
+                const ok = SUPPORTED_LOADERS.includes(l) && loaderOk(l);
                 return (
                   <button
                     key={l}
@@ -163,7 +168,9 @@ export function ProfileDialog({
             </div>
           </Field>
 
-          {!modsAllowed && <p className="-mt-3 text-[11px] text-muted">{tr.profiles.vanillaOnly}</p>}
+          {!modsAllowed && (
+            <p className="-mt-3 text-[11px] text-muted">{forgeOnly ? tr.profiles.forgeOnly : tr.profiles.vanillaOnly}</p>
+          )}
           {loader !== "vanilla" && (
             <Field label={tr.profiles.loaderVersion}>
               {loaderUnavailable ? (

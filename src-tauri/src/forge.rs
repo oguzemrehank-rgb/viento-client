@@ -65,6 +65,26 @@ pub async fn list_versions(http: &Client, loader: &str, mc: &str) -> AppResult<V
 }
 
 pub async fn latest_stable(http: &Client, loader: &str, mc: &str) -> AppResult<String> {
+    if loader == "forge" {
+        // Forge's own "recommended" (else "latest") build for this Minecraft version.
+        #[derive(Deserialize)]
+        struct Promos {
+            promos: std::collections::HashMap<String, String>,
+        }
+        if let Ok(r) = http.get("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json").send().await {
+            if let Ok(p) = r.json::<Promos>().await {
+                let list = list_versions(http, loader, mc).await.unwrap_or_default();
+                for key in [format!("{mc}-recommended"), format!("{mc}-latest")] {
+                    if let Some(short) = p.promos.get(&key) {
+                        // Old versions carry a branch suffix in maven (e.g. "11.15.1.2318-1.8.9").
+                        if let Some(full) = list.iter().find(|v| v.version == *short || v.version.starts_with(&format!("{short}-"))) {
+                            return Ok(full.version.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
     let list = list_versions(http, loader, mc).await?;
     list.iter()
         .find(|v| v.stable)
@@ -169,8 +189,112 @@ async fn run_installer(app: &AppHandle, http: &Client, layout: &Layout, java: &P
     Ok(())
 }
 
+/// Minecraft versions whose Forge uses the old installer (no CLI): we unpack it ourselves.
+pub const LEGACY_FORGE: &[&str] = &["1.8.9"];
+
+#[derive(Deserialize)]
+struct LegacyProfile {
+    install: LegacyInstall,
+    #[serde(rename = "versionInfo")]
+    version_info: serde_json::Value,
+}
+#[derive(Deserialize)]
+struct LegacyInstall {
+    path: String,
+    #[serde(rename = "filePath")]
+    file_path: String,
+}
+#[derive(Deserialize)]
+struct LegacyLib {
+    name: String,
+    url: Option<String>,
+    clientreq: Option<bool>,
+}
+
+fn maven_rel(name: &str) -> String {
+    let p: Vec<&str> = name.split(':').collect();
+    let classifier = p.get(3).map(|c| format!("-{c}")).unwrap_or_default();
+    format!("{}/{}/{}/{}-{}{}.jar", p[0].replace('.', "/"), p[1], p[2], p[1], p[2], classifier)
+}
+
+/// Old Forge (1.8.9): unpack install_profile.json + universal jar from the installer, download
+/// the libraries and launch through LaunchWrapper with the legacy argument string.
+async fn apply_legacy(app: &AppHandle, http: &Client, layout: &Layout, v: &str, mut inst: Installed) -> AppResult<Installed> {
+    let mc = inst.version.id.clone();
+    download::emit(app, "loader", 0, 1);
+    let url = installer_url("forge", &mc, v);
+    let tmp = layout.tmp();
+    std::fs::create_dir_all(&tmp).map_err(|e| AppError::Storage(e.to_string()))?;
+    let jar = tmp.join(format!("forge-{mc}-{v}-installer.jar"));
+    download::run(app, http, "loader", vec![Job { url, path: jar.clone(), sha1: None, size: None }]).await?;
+
+    let file = std::fs::File::open(&jar).map_err(|e| AppError::Storage(e.to_string()))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| AppError::Other(format!("bad Forge installer: {e}")))?;
+    let profile: LegacyProfile = {
+        let mut s = String::new();
+        std::io::Read::read_to_string(
+            &mut zip.by_name("install_profile.json").map_err(|_| AppError::Other("install_profile.json missing".into()))?,
+            &mut s,
+        )
+        .map_err(|e| AppError::Other(e.to_string()))?;
+        serde_json::from_str(&s).map_err(|e| AppError::Other(format!("install_profile.json: {e}")))?
+    };
+    // The universal jar is the Forge library itself.
+    let forge_jar = layout.libraries().join(maven_rel(&profile.install.path));
+    if !forge_jar.is_file() {
+        let mut entry = zip.by_name(&profile.install.file_path).map_err(|_| AppError::Other("universal jar missing".into()))?;
+        std::fs::create_dir_all(forge_jar.parent().unwrap()).map_err(|e| AppError::Storage(e.to_string()))?;
+        let mut out = std::fs::File::create(&forge_jar).map_err(|e| AppError::Storage(e.to_string()))?;
+        std::io::copy(&mut entry, &mut out).map_err(|e| AppError::Storage(e.to_string()))?;
+    }
+    drop(zip);
+    let _ = std::fs::remove_file(&jar);
+
+    let info = profile.version_info;
+    let id = info["id"].as_str().unwrap_or_default().to_string();
+    let dir = layout.versions().join(&id);
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join(format!("{id}.json")), serde_json::to_vec_pretty(&info).unwrap_or_default());
+
+    let libs: Vec<LegacyLib> = serde_json::from_value(info["libraries"].clone()).unwrap_or_default();
+    let mut jobs = vec![];
+    let mut forge_libs: Vec<(String, PathBuf)> = vec![];
+    for l in libs.iter().filter(|l| l.clientreq != Some(false)) {
+        let rel = maven_rel(&l.name);
+        let path = layout.libraries().join(&rel);
+        if l.name != profile.install.path {
+            let base = l.url.clone().unwrap_or_else(|| "https://libraries.minecraft.net/".into());
+            jobs.push(Job { url: format!("{}/{}", base.trim_end_matches('/'), rel), path: path.clone(), sha1: None, size: None });
+        }
+        forge_libs.push((l.name.clone(), path));
+    }
+    download::run(app, http, "loader", jobs).await?;
+
+    let keys: Vec<String> = forge_libs.iter().map(|(n, _)| lib_key(n)).collect();
+    let mut classpath = forge_libs;
+    for (name, path) in inst.libs.classpath.drain(..) {
+        if !keys.contains(&lib_key(&name)) {
+            classpath.push((name, path));
+        }
+    }
+    inst.libs.classpath = classpath;
+    inst.version.main_class = info["mainClass"].as_str().unwrap_or("net.minecraft.launchwrapper.Launch").to_string();
+    inst.version.minecraft_arguments = info["minecraftArguments"].as_str().map(String::from);
+    inst.version.arguments = None;
+    inst.launch_id = id;
+    download::emit(app, "done", 1, 1);
+    Ok(inst)
+}
+
 /// Installs NeoForge/Forge on top of an installed vanilla version and merges the two.
-pub async fn apply(app: &AppHandle, http: &Client, layout: &Layout, loader: &str, v: &str, mut inst: Installed) -> AppResult<Installed> {
+pub async fn apply(app: &AppHandle, http: &Client, layout: &Layout, loader: &str, v: &str, inst: Installed) -> AppResult<Installed> {
+    if loader == "forge" && LEGACY_FORGE.contains(&inst.version.id.as_str()) {
+        return apply_legacy(app, http, layout, v, inst).await;
+    }
+    apply_modern(app, http, layout, loader, v, inst).await
+}
+
+async fn apply_modern(app: &AppHandle, http: &Client, layout: &Layout, loader: &str, v: &str, mut inst: Installed) -> AppResult<Installed> {
     let mc = inst.version.id.clone();
     run_installer(app, http, layout, &inst.java, loader, &mc, v).await?;
 

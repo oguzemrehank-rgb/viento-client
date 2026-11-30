@@ -183,6 +183,8 @@ struct VersionEntry {
     #[serde(rename = "type")]
     kind: String,
     mods_allowed: bool,
+    /// Exception: Forge only (e.g. 1.8.9 for PvP players).
+    forge_only: bool,
 }
 
 /// Manifest list (newest first) restricted to 1.8+, with the "mods allowed" flag (1.12+).
@@ -194,7 +196,12 @@ async fn supported_versions(http: &reqwest::Client) -> AppResult<Vec<VersionEntr
         .iter()
         .enumerate()
         .filter(|(i, _)| *i <= oldest)
-        .map(|(i, v)| VersionEntry { id: v.id.clone(), kind: v.kind.clone(), mods_allowed: i <= modded })
+        .map(|(i, v)| VersionEntry {
+            id: v.id.clone(),
+            kind: v.kind.clone(),
+            mods_allowed: i <= modded,
+            forge_only: i > modded && forge::LEGACY_FORGE.contains(&v.id.as_str()),
+        })
         .collect())
 }
 
@@ -214,7 +221,7 @@ async fn check_version_policy(http: &reqwest::Client, mc: &str, loader: &str) ->
         .iter()
         .find(|v| v.id == mc)
         .ok_or_else(|| AppError::Other(format!("Minecraft {mc} is not supported (oldest: {OLDEST_VERSION})")))?;
-    if loader != "vanilla" && !v.mods_allowed {
+    if loader != "vanilla" && !v.mods_allowed && !(v.forge_only && loader == "forge") {
         return Err(AppError::Other(format!("mod loaders are available from {OLDEST_MODDED}; {mc} runs as vanilla")));
     }
     Ok(())
