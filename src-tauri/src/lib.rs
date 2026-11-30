@@ -18,6 +18,7 @@ mod news;
 mod perf;
 mod servers;
 mod share;
+mod skins;
 mod profiles;
 mod settings;
 mod worlds;
@@ -734,6 +735,47 @@ async fn apply_perf_to_profile(app: &tauri::AppHandle, state: &AppState, p: &pro
     hud::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, hud_on, &mode).await
 }
 
+// ------------------------------------------------------------ skins
+
+#[tauri::command]
+async fn skin_profile(app: tauri::AppHandle, state: State<'_, AppState>) -> AppResult<skins::Profile> {
+    let p = active_player(&app, &state).await?;
+    skins::profile(&state.http, &p.access_token).await
+}
+
+#[tauri::command]
+async fn skin_upload(app: tauri::AppHandle, state: State<'_, AppState>, path: String, variant: String) -> AppResult<skins::Profile> {
+    let p = active_player(&app, &state).await?;
+    let variant = if variant == "slim" { "slim" } else { "classic" };
+    skins::upload(&state.http, &p.access_token, std::path::Path::new(&path), variant).await
+}
+
+#[tauri::command]
+async fn skin_reset(app: tauri::AppHandle, state: State<'_, AppState>) -> AppResult<skins::Profile> {
+    let p = active_player(&app, &state).await?;
+    skins::reset(&state.http, &p.access_token).await
+}
+
+#[tauri::command]
+async fn cape_set(app: tauri::AppHandle, state: State<'_, AppState>, cape_id: Option<String>) -> AppResult<skins::Profile> {
+    let p = active_player(&app, &state).await?;
+    skins::set_cape(&state.http, &p.access_token, cape_id.as_deref()).await
+}
+
+/// Saves an edited skin (PNG bytes from the editor) into the data folder and returns its path.
+#[tauri::command]
+async fn save_skin_png(state: State<'_, AppState>, bytes: Vec<u8>, name: String) -> AppResult<String> {
+    if !bytes.starts_with(&[0x89, b'P', b'N', b'G']) || bytes.len() > 512 * 1024 {
+        return Err(AppError::Other("invalid PNG".into()));
+    }
+    let safe: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(40).collect();
+    let dir = state.layout().await.root.join("skins");
+    std::fs::create_dir_all(&dir).map_err(|e| AppError::Storage(e.to_string()))?;
+    let path = dir.join(format!("{}.png", if safe.is_empty() { "skin".into() } else { safe }));
+    std::fs::write(&path, bytes).map_err(|e| AppError::Storage(e.to_string()))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 async fn get_news(state: State<'_, AppState>) -> AppResult<Vec<news::NewsItem>> {
     news::fetch(&state.http).await
@@ -1242,6 +1284,11 @@ pub fn run() {
             set_performance_mode,
             hud_supported,
             get_news,
+            skin_profile,
+            skin_upload,
+            skin_reset,
+            cape_set,
+            save_skin_png,
             list_servers,
             add_server,
             remove_server,
