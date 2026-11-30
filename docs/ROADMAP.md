@@ -1,0 +1,53 @@
+# Viento Client - yol haritasi (2026-11-30)
+
+Sirayla yapilacak. Her asama bitince test + commit. (K) = kullanicidan bir sey gerekiyor.
+
+## Asama 1 - Ana sayfa haberleri + Discord dugmesi
+- Haberler: repodaki `news/news.json` (raw.githubusercontent) -> Ana sayfada kart listesi (TR/EN, tarih, link). Sunucu gerekmez; cevrimdisi iken gizlenir.
+- "Discord sunucumuz" dugmesi (K: davet linki).
+
+## Asama 2 - Baska launcher'lardan ice aktarma
+Kopyalayarak (orijinale dokunmadan) yeni Viento profili olusturur: surum, yukleyici + surumu, RAM, mods/config/saves/resourcepacks/shaderpacks. Hesap/token dosyalari ASLA okunmaz.
+- Resmi launcher: `%APPDATA%\.minecraft\launcher_profiles.json` (+ versions\<id>\<id>.json ile yukleyici tespiti)
+- Prism / MultiMC / PolyMC: `instances\<x>\instance.cfg` + `mmc-pack.json` (uid: net.minecraft, net.fabricmc.fabric-loader, org.quiltmc.quilt-loader, net.neoforged, net.minecraftforge)
+- Modrinth App: `%APPDATA%\ModrinthApp\app.db` (SQLite, salt-okunur; eski `profiles` ve yeni `instances` semasi) + eski `profile.json`
+- CurseForge: `%USERPROFILE%\curseforge\minecraft\Instances\<x>\minecraftinstance.json`
+- ATLauncher: `instances\<x>\instance.json`
+- GDLauncher klasik (`config.json`) ve Carbon (`instance.json`)
+- TLauncher / TL Legacy: sadece mods/config/saves (hesaplar alinmaz)
+- Technic: `installedPacks`
+- Lunar / Feather: sadece kullanici mod klasorleri (en iyi caba)
+- Ekran: bulunan launcher'lar ve profiller listelenir, secilenler aktarilir; 1.8 alti / 1.12 alti modlu profiller kurala gore uyarilir.
+
+## Asama 3 - HUD genisletme (Viento HUD 0.2)
+- Modul basina ayarlar (disli): yazi rengi, etiket rengi, gokkusagi, arka plan ac/kapa + renk, golge, koseli parantez, olcek, veri yoksa gizle.
+- Yeni moduller: Kronometre, TNT sayaci, Totem sayaci, Can (kalp) sayisi, Biyom, Yaw/Pitch, Varlik sayisi, Bekleme sureleri (cooldown), Toggle Sneak, Vurus rengi, Blok cercevesi rengi, FOV degistirici, Hasar sallanmasini kapat (hurt cam), Zaman/hava degistirici (sadece istemci), Ozel sis, Parlama rengi (glint), Sohbet: kopyala/kompakt/sonsuz gecmis, Waypoint'ler.
+- **Sunucu guvenli mod:** Hypixel gibi sunucularda yasak olanlar (Vurus mesafesi, freelook, minimap, otomatik metin) o sunucuda otomatik kapanir; uyari gosterilir.
+- Freelook/minimap eklenmez (cok sunucuda yasak; minimap icin Xaero onerilir).
+
+## Asama 4 - Skinler (resmi API)
+- Skin sayfasi: PNG yukle / URL, klasik-ince, sifirla, pelerin sec (sahip olunanlar). 3D onizleme (skinview3d, MIT).
+- Basit 2D skin editoru (64x64 piksel).
+- "Skin istegi" dugmesi: vientoclient@gmail.com'a hazir e-posta (karakter gorseli). Not: telifli karakterler izinsiz yapilamaz.
+- TLauncher / Ely.by / crackli skinler: YAPILMAZ (crackli ekosistem, Mojang kurallari).
+- Gercek test: Mojang onayindan sonra.
+
+## Asama 5 - Uyumluluk koprusu bolumu (deneysel)
+- Mod sayfasinda ayri "Uyumluluk (deneysel)" bolumu, buyuk uyari + otomatik dunya yedegi.
+- Fabric -> NeoForge/Forge: Sinytra Connector (+ Forgified Fabric API, Connector Extras). Surumler: 1.20.1 (Forge), 1.21-1.21.1, 26.1.2, 26.2 (NeoForge).
+- NeoForge/Forge -> Fabric: Kilt (+ Weave). 1.21.1, alpha, dunya bozabilir.
+- Gercek "her modu her yukleyicide calistiran" tek bir modu sifirdan yazmak gercekci degil; mevcut kopruleri entegre ediyoruz.
+
+## Asama 6 - Ekran goruntusu galerisi
+- Profilin `screenshots` klasoru (oyunda F2): kucuk resimler, buyut, klasorde goster, kopyala, sil.
+
+## Asama 7 - Tanitim sitesi
+- GitHub Pages (TR/EN): ozellikler, ekran goruntuleri, indirme (surum yayinlaninca), gizlilik, uyarilar, Discord. (K: yayina acma onayi)
+
+## Asama 8 - Discord Rich Presence
+- "Viento'da 1.21.4 Fabric oynuyor" + Discord dugmesi. (K: Discord Application ID)
+
+## Sonraya
+- Viento HUD'u 26.x'e tasima (Mojang isimleri, yeni Loom/Gradle 9).
+- Mojang onayi gelince: giris + oyunu acma + HUD + skin testleri.
+- (Belki) 1.8.9 Forge istisnasi (PvP oyunculari).
