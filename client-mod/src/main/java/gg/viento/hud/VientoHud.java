@@ -38,6 +38,7 @@ public final class VientoHud implements ClientModInitializer {
             Modules.updateServer(mc);
             Modules.ZOOM.held = Modules.ZOOM.active() && zoomKey.isPressed() && mc.currentScreen == null;
             Modules.FULLBRIGHT.sync(mc);
+            Modules.TOGGLE_SNEAK.sync(mc);
             for (HudModule m : Modules.ALL) {
                 if (m.active()) m.tick(mc);
             }
@@ -57,7 +58,7 @@ public final class VientoHud implements ClientModInitializer {
             if (mc.options.hudHidden || mc.getDebugHud().shouldShowDebugHud() || mc.player == null) return;
             if (mc.currentScreen instanceof EditScreen) return; // the editor draws them itself
             for (HudModule m : Modules.ALL) {
-                if (m.active() && m.hasHud()) m.render(ctx, mc);
+                if (m.active() && m.hasHud()) m.renderScaled(ctx, mc);
             }
         });
 

@@ -24,10 +24,10 @@ public class EditScreen extends Screen {
         ctx.fill(0, 0, width, height, 0x60000000);
         for (HudModule m : Modules.ALL) {
             if (!m.active() || !m.hasHud()) continue;
-            m.render(ctx, client);
+            m.renderScaled(ctx, client);
             int color = m == dragging ? HudModule.ACCENT : 0x803EC5E8;
-            int x2 = m.x + Math.max(m.w, 10);
-            int y2 = m.y + Math.max(m.h, 10);
+            int x2 = m.x + m.screenW();
+            int y2 = m.y + m.screenH();
             ctx.fill(m.x - 1, m.y - 1, x2 + 1, m.y, color);
             ctx.fill(m.x - 1, y2, x2 + 1, y2 + 1, color);
             ctx.fill(m.x - 1, m.y, m.x, y2, color);
@@ -42,7 +42,7 @@ public class EditScreen extends Screen {
         for (int i = Modules.ALL.size() - 1; i >= 0; i--) {
             HudModule m = Modules.ALL.get(i);
             if (!m.active() || !m.hasHud()) continue;
-            if (mx >= m.x && mx < m.x + Math.max(m.w, 10) && my >= m.y && my < m.y + Math.max(m.h, 10)) {
+            if (mx >= m.x && mx < m.x + m.screenW() && my >= m.y && my < m.y + m.screenH()) {
                 dragging = m;
                 offX = (int) mx - m.x;
                 offY = (int) my - m.y;
@@ -55,8 +55,8 @@ public class EditScreen extends Screen {
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         if (dragging != null) {
-            dragging.x = Math.max(0, Math.min(width - Math.max(dragging.w, 10), (int) mx - offX));
-            dragging.y = Math.max(0, Math.min(height - Math.max(dragging.h, 10), (int) my - offY));
+            dragging.x = Math.max(0, Math.min(width - dragging.screenW(), (int) mx - offX));
+            dragging.y = Math.max(0, Math.min(height - dragging.screenH(), (int) my - offY));
             return true;
         }
         return super.mouseDragged(mx, my, button, dx, dy);

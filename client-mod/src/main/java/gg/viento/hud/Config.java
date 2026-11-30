@@ -42,6 +42,12 @@ public final class Config {
                 if (o.has("enabled")) m.enabled = o.get("enabled").getAsBoolean();
                 if (o.has("x")) m.x = o.get("x").getAsInt();
                 if (o.has("y")) m.y = o.get("y").getAsInt();
+                if (o.has("color")) m.color = o.get("color").getAsInt();
+                if (o.has("background")) m.background = o.get("background").getAsBoolean();
+                if (o.has("shadow")) m.shadow = o.get("shadow").getAsBoolean();
+                if (o.has("brackets")) m.brackets = o.get("brackets").getAsBoolean();
+                if (o.has("chroma")) m.chroma = o.get("chroma").getAsBoolean();
+                if (o.has("scale")) m.scale = Math.max(0.5f, Math.min(2f, o.get("scale").getAsFloat()));
             }
         } catch (Exception e) {
             VientoHud.LOG.warn("Could not read viento-hud.json, using defaults", e);
@@ -55,6 +61,12 @@ public final class Config {
             o.addProperty("enabled", m.enabled);
             o.addProperty("x", m.x);
             o.addProperty("y", m.y);
+            o.addProperty("color", m.color);
+            o.addProperty("background", m.background);
+            o.addProperty("shadow", m.shadow);
+            o.addProperty("brackets", m.brackets);
+            o.addProperty("chroma", m.chroma);
+            o.addProperty("scale", m.scale);
             root.add(m.id, o);
         }
         try {

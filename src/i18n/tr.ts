@@ -218,7 +218,7 @@ const trStrings = {
     title: "Viento HUD (oyun içi modüller)",
     toggle: "Uyumlu profillere Viento HUD'u ekle",
     hint:
-      "27 modül. Hafif modda da açık: FPS, CPS, koordinatlar, yön, zırh, iksir etkileri, ping, bellek, sunucu adresi, yakınlaştırma (C), sürekli koşu, tam parlaklık, boss barı/skor tablosu gizleme. Sadece Normal modda: tuş göstergesi, kombo sayacı, vuruş mesafesi, hız, saat, gün sayacı, eşya sayacı, ışık seviyesi, açlık/doygunluk, oturum süresi, kaynak paketleri, özel nişangah, sohbet saati. Oyunda Sağ Shift ile menü açılır, HUD sürüklenerek düzenlenir. Şimdilik Fabric/Quilt 1.21.4. Değişiklik bir sonraki oyun açılışında uygulanır; Kaydet'e basmayı unutma.",
+      "36 modül. Sağ tıkla modül başına renk/boyut/arka plan. Hafif modda da açık: FPS, CPS, koordinatlar, yön, zırh, iksir etkileri, ping, bellek, sunucu adresi, yakınlaştırma (C), sürekli koşu, tam parlaklık, boss barı/skor tablosu gizleme. Sadece Normal modda: tuş göstergesi, kombo sayacı, vuruş mesafesi, hız, saat, gün sayacı, eşya sayacı, ışık seviyesi, açlık/doygunluk, oturum süresi, kaynak paketleri, özel nişangah, sohbet saati. Oyunda Sağ Shift ile menü açılır, HUD sürüklenerek düzenlenir. Şimdilik Fabric/Quilt 1.21.4. Değişiklik bir sonraki oyun açılışında uygulanır; Kaydet'e basmayı unutma.",
   },
   perf: {
     title: "Performans modu",

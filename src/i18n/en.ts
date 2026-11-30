@@ -218,7 +218,7 @@ export const en: Strings = {
     title: "Viento HUD (in-game modules)",
     toggle: "Add Viento HUD to compatible profiles",
     hint:
-      "27 modules. Also in Light mode: FPS, CPS, coordinates, direction, armor, potion effects, ping, memory, server address, zoom (C), toggle sprint, fullbright, hide boss bar/scoreboard. Normal mode only: keystrokes, combo counter, reach display, speed, clock, day counter, item counter, light level, food/saturation, session time, resource packs, custom crosshair, chat timestamps. Right Shift opens the menu in game; drag to arrange the HUD. Fabric/Quilt 1.21.4 for now. Applied on the next game start; remember to press Save.",
+      "36 modules. Right-click a card for color/size/background. Also in Light mode: FPS, CPS, coordinates, direction, armor, potion effects, ping, memory, server address, zoom (C), toggle sprint, fullbright, hide boss bar/scoreboard. Normal mode only: keystrokes, combo counter, reach display, speed, clock, day counter, item counter, light level, food/saturation, session time, resource packs, custom crosshair, chat timestamps. Right Shift opens the menu in game; drag to arrange the HUD. Fabric/Quilt 1.21.4 for now. Applied on the next game start; remember to press Save.",
   },
   perf: {
     title: "Performance mode",

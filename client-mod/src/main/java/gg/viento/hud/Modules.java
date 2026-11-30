@@ -57,6 +57,8 @@ public final class Modules {
     public static final Toggle CHAT_TIME = (Toggle) new Toggle("chattime", "util", "12:00").normal();
     public static final Combo COMBO = new Combo();
     public static final Reach REACH = new Reach();
+    public static final ToggleSneak TOGGLE_SNEAK = new ToggleSneak();
+    public static final Toggle NO_HURTCAM = new Toggle("nohurtcam", "util", "~");
 
     static {
         // ---- Light + Normal
@@ -88,6 +90,16 @@ public final class Modules {
         ALL.add(new PackDisplay().normal());
         ALL.add(CROSSHAIR);
         ALL.add(CHAT_TIME);
+        // ---- HUD 0.2
+        ALL.add(new Health());
+        ALL.add(new Biome());
+        ALL.add(new Cooldowns());
+        ALL.add(TOGGLE_SNEAK);
+        ALL.add(NO_HURTCAM);
+        ALL.add(new Stopwatch().normal());
+        ALL.add(new TntTimer().normal());
+        ALL.add(new YawPitch().normal());
+        ALL.add(new EntityCount().normal());
     }
 
     private Modules() {
@@ -420,6 +432,123 @@ public final class Modules {
                     .collect(Collectors.joining(", "));
             box(ctx, tr(mc), names.isEmpty() ? "Default pack" : names);
         }
+    }
+
+    // ------------------------------------------------------------------ HUD 0.2
+
+    static final class Stopwatch extends HudModule {
+        private long start;
+        Stopwatch() { super("stopwatch", "hud", false, 220, 4); }
+        public String icon() { return "00:00"; }
+        @Override
+        public void tick(MinecraftClient mc) {
+            if (start == 0) start = System.currentTimeMillis();
+        }
+        public void render(DrawContext ctx, MinecraftClient mc) {
+            long ms = start == 0 ? 0 : System.currentTimeMillis() - start;
+            box(ctx, tr(mc), String.format("%02d:%02d.%d", ms / 60000, (ms / 1000) % 60, (ms / 100) % 10));
+        }
+    }
+
+    static final class TntTimer extends HudModule {
+        private int fuse = -1;
+        TntTimer() { super("tnt", "pvp", false, 220, 20); }
+        public String icon() { return "TNT"; }
+        @Override
+        public void tick(MinecraftClient mc) {
+            fuse = -1;
+            if (mc.world == null || mc.player == null) return;
+            for (var e : mc.world.getEntitiesByClass(net.minecraft.entity.TntEntity.class, mc.player.getBoundingBox().expand(16), t -> true)) {
+                if (fuse < 0 || e.getFuse() < fuse) fuse = e.getFuse();
+            }
+        }
+        public void render(DrawContext ctx, MinecraftClient mc) {
+            box(ctx, tr(mc), fuse < 0 ? "TNT --" : String.format("TNT %.1fs", fuse / 20f));
+        }
+    }
+
+    static final class Health extends HudModule {
+        Health() { super("health", "pvp", false, 220, 36); }
+        public String icon() { return "20"; }
+        public void render(DrawContext ctx, MinecraftClient mc) {
+            if (mc.player == null) return;
+            float hp = mc.player.getHealth() + mc.player.getAbsorptionAmount();
+            box(ctx, tr(mc), String.format("HP %.1f / %.0f", hp, mc.player.getMaxHealth()));
+        }
+    }
+
+    static final class YawPitch extends HudModule {
+        YawPitch() { super("yawpitch", "hud", false, 220, 52); }
+        public String icon() { return "Y/P"; }
+        public void render(DrawContext ctx, MinecraftClient mc) {
+            if (mc.player == null) return;
+            box(ctx, tr(mc), String.format("Yaw %.1f  Pitch %.1f", MathHelper.wrapDegrees(mc.player.getYaw()), mc.player.getPitch()));
+        }
+    }
+
+    static final class EntityCount extends HudModule {
+        EntityCount() { super("entities", "hud", false, 220, 68); }
+        public String icon() { return "E:12"; }
+        public void render(DrawContext ctx, MinecraftClient mc) {
+            if (mc.world == null) return;
+            box(ctx, tr(mc), "Entities " + mc.world.getRegularEntityCount());
+        }
+    }
+
+    static final class Biome extends HudModule {
+        Biome() { super("biome", "hud", false, 220, 84); }
+        public String icon() { return "~"; }
+        public void render(DrawContext ctx, MinecraftClient mc) {
+            if (mc.player == null || mc.world == null) return;
+            String b = mc.world.getBiome(mc.player.getBlockPos()).getKey().map(k -> k.getValue().getPath()).orElse("?");
+            box(ctx, tr(mc), b.replace('_', ' '));
+        }
+    }
+
+    /** Remaining cooldown of items in the hotbar (ender pearl, chorus fruit, shield...). */
+    static final class Cooldowns extends HudModule {
+        Cooldowns() { super("cooldowns", "pvp", false, 220, 100); }
+        public String icon() { return "CD"; }
+        public void render(DrawContext ctx, MinecraftClient mc) {
+            if (mc.player == null) return;
+            var cd = mc.player.getItemCooldownManager();
+            var inv = mc.player.getInventory();
+            int row = 0;
+            int maxW = 0;
+            java.util.Set<net.minecraft.item.Item> seen = new java.util.HashSet<>();
+            for (int i = 0; i < 9; i++) {
+                ItemStack st = inv.getStack(i);
+                if (st.isEmpty() || !seen.add(st.getItem())) continue;
+                float p = cd.getCooldownProgress(st, 0f);
+                if (p <= 0f) continue;
+                ctx.drawItem(st, x, y + row * 18);
+                String t = Math.round(p * 100) + "%";
+                ctx.drawText(tr(mc), t, x + 19, y + row * 18 + 5, textColor(), shadow);
+                maxW = Math.max(maxW, 19 + tr(mc).getWidth(t));
+                row++;
+            }
+            w = Math.max(maxW, 16);
+            h = Math.max(row * 18, 16);
+        }
+    }
+
+    /** Uses the game's own "Sneak: Toggle" option, restored when turned off. */
+    static final class ToggleSneak extends HudModule {
+        private Boolean saved;
+        ToggleSneak() { super("togglesneak", "util", false, 0, 0); }
+        public String icon() { return "v"; }
+        @Override public boolean hasHud() { return false; }
+        public void sync(MinecraftClient mc) {
+            var opt = mc.options.getSneakToggled();
+            if (active()) {
+                if (saved == null) saved = opt.getValue();
+                if (!opt.getValue()) opt.setValue(true);
+            } else if (saved != null) {
+                opt.setValue(saved);
+                saved = null;
+            }
+        }
+        public void render(DrawContext ctx, MinecraftClient mc) { }
     }
 
     // ------------------------------------------------------------------ non-HUD

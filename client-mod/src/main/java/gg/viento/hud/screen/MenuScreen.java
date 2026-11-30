@@ -163,6 +163,10 @@ public class MenuScreen extends Screen {
                 int cy = TOP + (i / cols) * (CARD_H + GAP) - scroll;
                 if (mx >= cx && mx < cx + CARD_W && my >= cy && my < cy + CARD_H) {
                     HudModule m = list.get(i);
+                    if (button == 1) { // right-click: style settings
+                        client.setScreen(new ModuleSettingsScreen(this, m));
+                        return true;
+                    }
                     if (locked(m)) return true;
                     m.enabled = !m.enabled;
                     Config.save();

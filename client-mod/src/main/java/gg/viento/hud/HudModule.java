@@ -20,9 +20,55 @@ public abstract class HudModule {
     public boolean normalOnly;
     public int x;
     public int y;
-    /** Size of the last rendered box (used by the editor for dragging). */
+    /** Size of the last rendered box (used by the editor for dragging), unscaled. */
     public int w;
     public int h;
+
+    // ---- per-module style (saved in config)
+    /** Text color index into COLORS. */
+    public int color = 0;
+    public boolean background = true;
+    public boolean shadow = true;
+    public boolean brackets = false;
+    public boolean chroma = false;
+    /** 0.5 .. 2.0 */
+    public float scale = 1.0f;
+
+    public static final int[] COLORS = {
+        0xFFE6EDF3, 0xFF3EC5E8, 0xFF7C8CFF, 0xFF3DDC97, 0xFFF5B546, 0xFFFF6B8B, 0xFFB57CFF, 0xFFFFFFFF
+    };
+
+    /** Text color for this module (animated when chroma is on). */
+    public int textColor() {
+        if (chroma) {
+            float hue = (System.currentTimeMillis() % 4000L) / 4000f;
+            return 0xFF000000 | (java.awt.Color.HSBtoRGB(hue, 0.6f, 1f) & 0xFFFFFF);
+        }
+        return COLORS[Math.floorMod(color, COLORS.length)];
+    }
+
+    /** Applies the module's scale around its top-left corner, renders, restores. */
+    public void renderScaled(DrawContext ctx, MinecraftClient mc) {
+        if (scale == 1.0f) {
+            render(ctx, mc);
+            return;
+        }
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(x, y, 0);
+        ctx.getMatrices().scale(scale, scale, 1);
+        ctx.getMatrices().translate(-x, -y, 0);
+        render(ctx, mc);
+        ctx.getMatrices().pop();
+    }
+
+    /** On-screen size including scale (for dragging). */
+    public int screenW() {
+        return Math.round(Math.max(w, 10) * scale);
+    }
+
+    public int screenH() {
+        return Math.round(Math.max(h, 10) * scale);
+    }
 
     protected HudModule(String id, String category, boolean enabled, int x, int y) {
         this.id = id;
@@ -80,11 +126,14 @@ public abstract class HudModule {
 
     /** Draws one line of text in the standard Viento box and records the size. */
     protected void box(DrawContext ctx, TextRenderer tr, String text) {
+        if (brackets) text = "[" + text + "]";
         int width = tr.getWidth(text) + 8;
         int height = tr.fontHeight + 6;
-        ctx.fill(x, y, x + width, y + height, BG);
-        ctx.fill(x, y, x + 2, y + height, ACCENT);
-        ctx.drawText(tr, text, x + 5, y + 4, TEXT, true);
+        if (background) {
+            ctx.fill(x, y, x + width, y + height, BG);
+            ctx.fill(x, y, x + 2, y + height, ACCENT);
+        }
+        ctx.drawText(tr, text, x + 5, y + 4, textColor(), shadow);
         w = width;
         h = height;
     }

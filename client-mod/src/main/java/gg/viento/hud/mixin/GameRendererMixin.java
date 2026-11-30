@@ -11,6 +11,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** Zoom: divides the field of view while the zoom key is held. */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
+    /** "No hurt cam": skip the camera shake when taking damage. */
+    @Inject(method = "tiltViewWhenHurt", at = @At("HEAD"), cancellable = true, require = 0)
+    private void viento$noHurtCam(net.minecraft.client.util.math.MatrixStack matrices, float tickDelta, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (Modules.NO_HURTCAM.active()) ci.cancel();
+    }
+
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void viento$zoom(Camera camera, float tickDelta, boolean changingFov, CallbackInfoReturnable<Float> cir) {
         if (Modules.ZOOM.held) {
