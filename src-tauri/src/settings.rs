@@ -20,6 +20,10 @@ pub struct Settings {
     pub viento_hud: bool,
     /// Discord Rich Presence ("Playing 1.21.4 Fabric").
     pub discord_rpc: bool,
+    /// Emotecraft on Fabric/Quilt profiles.
+    pub emotes: bool,
+    /// Cosmetica (free capes/cosmetics, third-party servers) on Fabric/Quilt profiles.
+    pub cosmetics: bool,
 }
 
 impl Default for Settings {
@@ -32,6 +36,8 @@ impl Default for Settings {
             performance_mode: None,
             viento_hud: true,
             discord_rpc: true,
+            emotes: true,
+            cosmetics: false,
         }
     }
 }

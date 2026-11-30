@@ -7,6 +7,7 @@ mod curseforge;
 mod download;
 mod dpapi;
 mod error;
+mod extras;
 mod forge;
 mod hud;
 mod importer;
@@ -805,13 +806,15 @@ async fn install_profile(app: tauri::AppHandle, state: State<'_, AppState>, id: 
 
 /// Brings one profile in line with the global performance mode and the Viento HUD setting.
 async fn apply_perf_to_profile(app: &tauri::AppHandle, state: &AppState, p: &profiles::Profile) -> AppResult<()> {
-    let (mode, hud_on) = {
+    let (mode, hud_on, emotes, cosmetics) = {
         let s = state.settings.lock().await;
-        (s.performance_mode.clone().unwrap_or_else(|| "normal".into()), s.viento_hud)
+        (s.performance_mode.clone().unwrap_or_else(|| "normal".into()), s.viento_hud, s.emotes, s.cosmetics)
     };
     let dir = state.profiles().await.dir(&p.id);
     perf::apply(app, &state.http, &dir, &p.mc_version, &p.loader, &mode).await?;
-    hud::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, hud_on, &mode).await
+    hud::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, hud_on, &mode).await?;
+    extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::EMOTES, emotes).await?;
+    extras::ensure(app, &state.http, &dir, &p.mc_version, &p.loader, &extras::COSMETICS, cosmetics).await
 }
 
 // ------------------------------------------------------------ skins
@@ -1301,6 +1304,17 @@ fn selftest(app: tauri::AppHandle, version: String) {
                             match hud::ensure(&app, &state.http, &d, mc, loader, true, "normal").await {
                                 Ok(()) => println!("hud jar: {} bytes", std::fs::metadata(d.join("mods/viento-hud.jar")).map(|m| m.len()).unwrap_or(0)),
                                 Err(e) => println!("HUD ENSURE FAILED: {e}"),
+                            }
+                            for (ex, on) in [(&extras::EMOTES, true), (&extras::COSMETICS, true), (&extras::COSMETICS, false)] {
+                                match extras::ensure(&app, &state.http, &d, mc, loader, ex, on).await {
+                                    Ok(()) => {
+                                        let files: Vec<String> = std::fs::read_dir(d.join("mods"))
+                                            .map(|r| r.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+                                            .unwrap_or_default();
+                                        println!("extra {} on={on}: mods = {files:?}", ex.key);
+                                    }
+                                    Err(e) => println!("EXTRA {} FAILED: {e}", ex.key),
+                                }
                             }
                             let _ = std::fs::remove_dir_all(&d);
                         }

@@ -31,6 +31,8 @@ interface SettingsData {
   performance_mode?: string | null;
   viento_hud?: boolean;
   discord_rpc?: boolean;
+  emotes?: boolean;
+  cosmetics?: boolean;
 }
 interface SettingsView {
   settings: SettingsData;
@@ -48,6 +50,8 @@ export function SettingsPage() {
   const [perfMode, setPerfMode] = useState<PerfMode | null>(null);
   const [hud, setHud] = useState(true);
   const [rpc, setRpc] = useState(true);
+  const [emotes, setEmotes] = useState(true);
+  const [cosmetics, setCosmetics] = useState(false);
   const [perfBusy, setPerfBusy] = useState(false);
   const [perfDone, setPerfDone] = useState(false);
 
@@ -73,6 +77,8 @@ export function SettingsPage() {
     setPerfMode((v.settings.performance_mode as PerfMode | null) ?? null);
     setHud(v.settings.viento_hud ?? true);
     setRpc(v.settings.discord_rpc ?? true);
+    setEmotes(v.settings.emotes ?? true);
+    setCosmetics(v.settings.cosmetics ?? false);
   };
 
   useEffect(() => {
@@ -90,6 +96,8 @@ export function SettingsPage() {
       performance_mode: perfMode,
       viento_hud: hud,
       discord_rpc: rpc,
+      emotes,
+      cosmetics,
     };
     apply(await invoke<SettingsView>("save_settings", { settings }));
     setSaved(true);
@@ -173,6 +181,17 @@ export function SettingsPage() {
           <input type="checkbox" checked={hud} onChange={(e) => setHud(e.target.checked)} className="accent-[#3ec5e8] w-4 h-4" />
         </Row>
         <p className="text-[11px] text-muted pb-3 leading-relaxed">{tr.hud.hint}</p>
+      </Section>
+
+      <Section title={tr.settings.extrasTitle}>
+        <Row label={tr.settings.emotes}>
+          <input type="checkbox" checked={emotes} onChange={(e) => setEmotes(e.target.checked)} className="accent-[#3ec5e8] w-4 h-4" />
+        </Row>
+        <p className="text-[11px] text-muted pb-3 leading-relaxed">{tr.settings.emotesHint}</p>
+        <Row label={tr.settings.cosmetics}>
+          <input type="checkbox" checked={cosmetics} onChange={(e) => setCosmetics(e.target.checked)} className="accent-[#3ec5e8] w-4 h-4" />
+        </Row>
+        <p className="text-[11px] text-muted pb-3 leading-relaxed">{tr.settings.cosmeticsHint}</p>
       </Section>
 
       <Section title="Discord">

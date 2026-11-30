@@ -197,6 +197,13 @@ export const en: Strings = {
     contact: "Contact",
     version: "Version",
     license: "License",
+    extrasTitle: "Emotes and cosmetics",
+    emotes: "Emotes (Emotecraft)",
+    emotesHint:
+      "Adds the free Emotecraft mod to Fabric/Quilt profiles. Press B in game for the emote wheel. Players who have Emotecraft see each other's emotes.",
+    cosmetics: "Cosmetics (Cosmetica)",
+    cosmeticsHint:
+      "Free capes, hats and cosmetics (Cosmetica mod). It connects to Cosmetica's own servers; players using Cosmetica see each other's cosmetics. Viento never sells cosmetics.",
     discordRpc: "Show what I'm playing on Discord",
     discordRpcHint: "Your Discord profile shows \"Playing 1.21.4 Fabric\" in Viento. Nothing happens if Discord is closed.",
     disclaimerEn: "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.",

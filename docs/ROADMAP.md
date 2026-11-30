@@ -59,3 +59,13 @@ Kopyalayarak (orijinale dokunmadan) yeni Viento profili olusturur: surum, yukley
 - Her zaman kurulu cekirdek: Sodium, Lithium, FerriteCore, ImmediatelyFast, EntityCulling, ModernFix vb. (surume gore). Kategoriye gore ekler.
 - Arastirma: FPS/MS modlarini surum ve yukleyiciye gore kategorile (Fabric + NeoForge esdegerleri), cakismalari isaretle.
 - Mevcut Light/Normal mod (perf.rs) bunun temeli; genisletilecek.
+
+## Asama 10 - Kozmetik + emote (kullanici istegi 2026-11-30)
+- Kurallar: kozmetik/emote SATILMAZ (Mojang yazili izni yok). Ucretsiz olmali. Fortnite vb. oyunlarin emote/animasyonlari kopyalanmaz; kendi animasyonlarimiz.
+- Asama A (sunucusuz): sadece oyuncunun kendi ekraninda gorunen pelerin/sapka/kanat + emote (oyuncu modeline animasyon, mixin). Hizli, risksiz.
+- Asama B (baskalari da gorsun): Viento oyuncularini eslestiren kucuk bir sunucu gerekir (hangi oyuncu hangi kozmetigi takiyor). Barindirma, gizlilik metni ve kotuye kullanim kurallari gerekir -> kullanici onayi.
+- Emote icin hazir acik kaynak secenek: Emotecraft (CC-BY-4.0 / kendi sunucusu var) entegrasyonu degerlendirilecek.
+
+## Kucuk istekler (2026-11-30)
+- Motion blur: kendi shader'imizi yazmak yerine Modrinth'teki hazir modlar (Natural Motion Blur LGPL-3.0, PolyBlur) "Onerilen gorsel modlar" olarak tek tikla sunulur.
+- HUD menusu: gorunum (cam/seffaf/koyu), ton, boyut secenekleri + Discord destek dugmesi YAPILDI (26.3).

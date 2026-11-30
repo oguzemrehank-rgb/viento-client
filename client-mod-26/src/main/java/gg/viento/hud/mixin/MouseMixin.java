@@ -14,7 +14,10 @@ public abstract class MouseMixin {
     @Inject(method = "onButton", at = @At("HEAD"))
     private void viento$click(long handle, MouseButtonInfo info, int action, CallbackInfo ci) {
         if (action == 1) {
-            Clicks.press(info.button());
+            // 26.x uses SDL numbering (left = 1, right = 3); Clicks expects 0 = left, 1 = right.
+            int b = info.button();
+            if (b == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) Clicks.press(0);
+            else if (b == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT) Clicks.press(1);
         }
     }
 }

@@ -196,6 +196,13 @@ const trStrings = {
     contact: "İletişim",
     version: "Sürüm",
     license: "Lisans",
+    extrasTitle: "Emote ve kozmetik",
+    emotes: "Emote'lar (Emotecraft)",
+    emotesHint:
+      "Fabric/Quilt profillerine ücretsiz Emotecraft modunu ekler. Oyunda B tuşuyla emote çarkı açılır. Emotecraft kurulu oyuncular birbirinin emote'larını görür.",
+    cosmetics: "Kozmetik (Cosmetica)",
+    cosmeticsHint:
+      "Ücretsiz pelerin, şapka ve kozmetikler (Cosmetica modu). Cosmetica'nın kendi sunucularına bağlanır; Cosmetica kullanan oyuncular birbirinin kozmetiklerini görür. Viento hiçbir kozmetik satmaz.",
     discordRpc: "Discord'da ne oynadığımı göster",
     discordRpcHint: "Discord profilinde \"Viento'da 1.21.4 Fabric oynuyor\" görünür. Discord kapalıysa hiçbir şey olmaz.",
     disclaimerEn:
