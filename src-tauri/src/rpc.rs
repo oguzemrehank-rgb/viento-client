@@ -9,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 /// Discord Developer Portal -> Applications -> "Viento Client" -> Application ID.
-pub const DISCORD_APP_ID: &str = "";
+pub const DISCORD_APP_ID: &str = "1576985728557125823";
 const DISCORD_INVITE: &str = "https://discord.gg/wqxzdGCrwm";
 const WEBSITE: &str = "https://github.com/oguzemrehank-rgb/viento-client";
 
@@ -154,4 +154,17 @@ fn set_activity(c: &mut std::fs::File, activity: &Value) -> std::io::Result<()> 
         return Err(std::io::Error::other("discord closed the connection"));
     }
     Ok(())
+}
+
+/// Dev-only: connect once and show the "playing" status for a few seconds.
+#[cfg(debug_assertions)]
+pub fn selftest() -> String {
+    let Some(mut c) = connect() else { return "no Discord connection (is Discord running?)".into() };
+    match set_activity(&mut c, &playing_activity("1.21.4", "fabric", "Selftest")) {
+        Ok(()) => {
+            std::thread::sleep(Duration::from_secs(15));
+            "activity set".into()
+        }
+        Err(e) => format!("set_activity failed: {e}"),
+    }
 }

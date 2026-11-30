@@ -1353,7 +1353,7 @@ pub fn run() {
             // The window starts hidden (no white flash). Self-tests keep it hidden so
             // they never steal focus from other apps.
             let headless = cfg!(debug_assertions)
-                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE", "VIENTO_SELFTEST_BRIDGE"]
+                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE", "VIENTO_SELFTEST_BRIDGE", "VIENTO_SELFTEST_RPC"]
                     .iter()
                     .any(|k| std::env::var(k).is_ok());
             #[cfg(debug_assertions)]
@@ -1393,6 +1393,14 @@ pub fn run() {
             #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_MODRINTH").is_ok() {
                 selftest_modrinth(app.handle().clone());
+            }
+            #[cfg(debug_assertions)]
+            if std::env::var("VIENTO_SELFTEST_RPC").is_ok() {
+                let h = app.handle().clone();
+                std::thread::spawn(move || {
+                    println!("SELFTEST RPC: {}", rpc::selftest());
+                    h.exit(0);
+                });
             }
             #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_BRIDGE").is_ok() {
