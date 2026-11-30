@@ -636,6 +636,77 @@ async fn latest_crash_report(state: State<'_, AppState>, profile_id: String, sin
     }))
 }
 
+#[derive(serde::Serialize)]
+struct Screenshot {
+    profile_id: String,
+    profile_name: String,
+    name: String,
+    path: String,
+    size: u64,
+    modified: u64,
+}
+
+/// Screenshots (F2 in game) of one profile or of all profiles, newest first.
+#[tauri::command]
+async fn list_screenshots(app: tauri::AppHandle, state: State<'_, AppState>, profile_id: Option<String>) -> AppResult<Vec<Screenshot>> {
+    let store = state.profiles().await;
+    let mut out = vec![];
+    for p in store.list.iter().filter(|p| profile_id.as_deref().map_or(true, |id| id == p.id)) {
+        let dir = store.dir(&p.id).join("screenshots");
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        // Let the webview show these files (asset protocol), only this folder.
+        let _ = app.asset_protocol_scope().allow_directory(&dir, false);
+        for e in rd.filter_map(Result::ok) {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if !name.to_lowercase().ends_with(".png") {
+                continue;
+            }
+            let meta = e.metadata().ok();
+            out.push(Screenshot {
+                profile_id: p.id.clone(),
+                profile_name: p.name.clone(),
+                name,
+                path: e.path().to_string_lossy().into_owned(),
+                size: meta.as_ref().map(|m| m.len()).unwrap_or(0),
+                modified: meta
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0),
+            });
+        }
+    }
+    out.sort_by(|a, b| b.modified.cmp(&a.modified));
+    Ok(out)
+}
+
+/// A screenshot path must be a PNG inside some profile's screenshots folder.
+async fn checked_screenshot(state: &AppState, path: &str) -> AppResult<std::path::PathBuf> {
+    let root = state.layout().await.root;
+    let p = std::path::PathBuf::from(path);
+    let ok = p.starts_with(&root)
+        && !path.contains("..")
+        && p.parent().and_then(|d| d.file_name()).is_some_and(|n| n == "screenshots")
+        && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
+    if !ok {
+        return Err(AppError::Other("not a screenshot".into()));
+    }
+    Ok(p)
+}
+
+#[tauri::command]
+async fn delete_screenshot(state: State<'_, AppState>, path: String) -> AppResult<()> {
+    let p = checked_screenshot(&state, &path).await?;
+    std::fs::remove_file(p).map_err(|e| AppError::Storage(e.to_string()))
+}
+
+#[tauri::command]
+async fn reveal_screenshot(app: tauri::AppHandle, state: State<'_, AppState>, path: String) -> AppResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let p = checked_screenshot(&state, &path).await?;
+    app.opener().reveal_item_in_dir(p).map_err(|e| AppError::Other(e.to_string()))
+}
+
 #[tauri::command]
 async fn open_path(app: tauri::AppHandle, state: State<'_, AppState>, path: String) -> AppResult<()> {
     use tauri_plugin_opener::OpenerExt;
@@ -1370,6 +1441,9 @@ pub fn run() {
             list_loader_versions,
             mr_search,
             bridge_info,
+            list_screenshots,
+            delete_screenshot,
+            reveal_screenshot,
             list_worlds,
             create_share_code,
             import_share_code,

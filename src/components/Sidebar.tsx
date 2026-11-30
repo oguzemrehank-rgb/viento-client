@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { Globe, Home, Layers, Package, Server, Settings, Shirt, UserCircle2 } from "lucide-react";
+import { Globe, Home, Image, Layers, Package, Server, Settings, Shirt, UserCircle2 } from "lucide-react";
 import type { ComponentType } from "react";
 import { tr } from "../i18n/tr";
 import { useAccounts } from "../lib/accounts";
 import { SkinHead } from "./SkinHead";
 
-export type Page = "home" | "profiles" | "mods" | "servers" | "worlds" | "skins" | "accounts" | "settings";
+export type Page = "home" | "profiles" | "mods" | "servers" | "worlds" | "skins" | "gallery" | "accounts" | "settings";
 
 const items: { id: Page; icon: ComponentType<{ size?: number }>; label: string }[] = [
   { id: "home", icon: Home, label: tr.nav.home },
@@ -14,6 +14,7 @@ const items: { id: Page; icon: ComponentType<{ size?: number }>; label: string }
   { id: "servers", icon: Server, label: tr.nav.servers },
   { id: "worlds", icon: Globe, label: tr.nav.worlds },
   { id: "skins", icon: Shirt, label: tr.nav.skins },
+  { id: "gallery", icon: Image, label: tr.nav.gallery },
 ];
 
 export function Sidebar({ page, onChange }: { page: Page; onChange: (p: Page) => void }) {
