@@ -96,10 +96,18 @@ export const en: Strings = {
     kindShader: "Shaders",
     kindDatapack: "Datapacks",
     suggested: "Suggested",
-    connector:
-      "Also show Fabric mods (via Sinytra Connector). Fabric-only mods get a \"Connector\" tag; Connector and Forgified Fabric API are added automatically. Not every mod will work.",
-    connectorUnavailable: "Sinytra Connector does not support this game version yet.",
-    viaConnector: "via Connector",
+    compatTab: "Compatibility (experimental)",
+    compatTitle: "Experimental: {bridge} bridge",
+    compatConnector:
+      "Runs {guest} mods on this {host} profile through Sinytra Connector. Connector and Forgified Fabric API are added automatically. A mod with a native {host} build is always preferred.",
+    compatKilt:
+      "Runs {guest} mods on this Fabric profile through Kilt. Kilt is in alpha; big mods often don't work. A mod with a native Fabric build is always preferred.",
+    compatRisk1: "Not every mod works; the game may not start or may crash.",
+    compatRisk2: "It can break worlds. Viento backs up your worlds before installing and on the first launch of a bridged profile each day (Worlds page).",
+    compatRisk3: "If something goes wrong, disable or remove the bridge mod in the Installed tab.",
+    compatAccept: "I understand the risks, show bridged mods",
+    compatUnavailable: "{bridge} does not support this game version yet.",
+    viaBridge: "via {bridge}",
     kindModpack: "Modpacks",
     world: "World",
     noWorlds: "No worlds in this profile",

@@ -95,10 +95,18 @@ const trStrings = {
     kindShader: "Shader",
     kindDatapack: "Datapack",
     suggested: "Önerilenler",
-    connector:
-      "Fabric modlarını da göster (Sinytra Connector ile). Fabric'e özel modlar \"Connector ile\" etiketiyle görünür; kurarken Connector ve Forgified Fabric API otomatik eklenir. Her mod çalışmayabilir.",
-    connectorUnavailable: "Fabric modları için Sinytra Connector bu oyun sürümünü henüz desteklemiyor.",
-    viaConnector: "Connector ile",
+    compatTab: "Uyumluluk (deneysel)",
+    compatTitle: "Deneysel: {bridge} köprüsü",
+    compatConnector:
+      "{host} profilinde {guest} modlarını Sinytra Connector ile çalıştırır. Kurarken Connector ve Forgified Fabric API otomatik eklenir. Önce {host} sürümü olan mod her zaman tercih edilir.",
+    compatKilt:
+      "Fabric profilinde {guest} modlarını Kilt ile çalıştırır. Kilt alfa aşamasında; büyük modlar çoğu zaman çalışmaz. Önce Fabric sürümü olan mod her zaman tercih edilir.",
+    compatRisk1: "Her mod çalışmaz; oyun açılmayabilir veya çökebilir.",
+    compatRisk2: "Dünyaları bozabilir. Viento kurmadan önce ve köprülü profili her gün ilk açışta dünyalarını otomatik yedekler (Dünyalar sayfası).",
+    compatRisk3: "Sorun olursa köprü modunu Yüklü sekmesinden kapat veya sil.",
+    compatAccept: "Riskleri anladım, köprülü modları göster",
+    compatUnavailable: "{bridge} bu oyun sürümünü henüz desteklemiyor.",
+    viaBridge: "{bridge} ile",
     kindModpack: "Modpack",
     world: "Dünya",
     noWorlds: "Bu profilde dünya yok",

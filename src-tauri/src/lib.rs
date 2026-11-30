@@ -2,6 +2,7 @@
 
 mod accounts;
 mod auth;
+mod bridge;
 mod curseforge;
 mod download;
 mod dpapi;
@@ -458,30 +459,30 @@ async fn mr_search(
     kind: String,
     index: String,
     offset: u32,
-    with_fabric: Option<bool>,
+    bridge: Option<bool>,
 ) -> AppResult<modrinth::SearchResult> {
     let (p, _) = profile_and_dir(&state, &profile_id).await?;
-    let loader = effective_loader(&p.loader, with_fabric);
+    let loader = bridge::effective_loader(&p.loader, &p.mc_version, bridge);
     modrinth::search(&state.http, &query, &kind, &p.mc_version, &loader, &index, offset).await
 }
 
-/// "neoforge+fabric" when the player asked to see Fabric mods on a NeoForge profile (Sinytra Connector).
-fn effective_loader(loader: &str, with_fabric: Option<bool>) -> String {
-    if loader == "neoforge" && with_fabric == Some(true) {
-        "neoforge+fabric".into()
-    } else {
-        loader.into()
-    }
+#[derive(serde::Serialize)]
+struct BridgeInfo {
+    #[serde(flatten)]
+    bridge: bridge::Bridge,
+    /// The bridge mod has a build for this game version.
+    available: bool,
+    /// Already installed in the profile.
+    installed: bool,
 }
 
-/// Sinytra Connector exists for this NeoForge profile's game version.
+/// Experimental loader bridge for this profile (Connector / Kilt), if any.
 #[tauri::command]
-async fn connector_available(state: State<'_, AppState>, profile_id: String) -> AppResult<bool> {
-    let (p, _) = profile_and_dir(&state, &profile_id).await?;
-    if p.loader != "neoforge" {
-        return Ok(false);
-    }
-    Ok(!modrinth::compatible_versions(&state.http, "connector", "mod", &p.mc_version, "neoforge").await?.is_empty())
+async fn bridge_info(state: State<'_, AppState>, profile_id: String) -> AppResult<Option<BridgeInfo>> {
+    let (p, dir) = profile_and_dir(&state, &profile_id).await?;
+    let Some(b) = bridge::for_profile(&p.loader, &p.mc_version) else { return Ok(None) };
+    let available = !modrinth::compatible_versions(&state.http, b.requires[0], "mod", &p.mc_version, &p.loader).await?.is_empty();
+    Ok(Some(BridgeInfo { bridge: b, available, installed: bridge::is_bridged(&dir) }))
 }
 
 #[tauri::command]
@@ -499,25 +500,30 @@ async fn mr_install(
     version_id: Option<String>,
     kind: String,
     world: Option<String>,
-    with_fabric: Option<bool>,
+    bridge: Option<bool>,
 ) -> AppResult<Vec<String>> {
     let (p, dir) = profile_and_dir(&state, &profile_id).await?;
     if kind == "mod" && p.loader == "vanilla" {
         return Err(AppError::Other("vanilla profiles cannot load mods; pick Fabric, Quilt, NeoForge or Forge".into()));
     }
     let base = content_base(&dir, &kind, world.as_deref())?;
-    let loader = effective_loader(&p.loader, with_fabric);
-    if loader == "neoforge+fabric" && kind == "mod" {
-        // Make sure Sinytra Connector and Forgified Fabric API are present first.
-        let present: Vec<String> = modrinth::list_installed(&state.http, &dir, &p.mc_version, "neoforge", false)
+    let loader = bridge::effective_loader(&p.loader, &p.mc_version, bridge);
+    if loader.contains('+') && kind == "mod" {
+        // Experimental bridge: back up worlds, then make sure the bridge mods are present.
+        let d = dir.clone();
+        tokio::task::spawn_blocking(move || worlds::backup_stale(&d, 6 * 3600))
             .await
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|f| f.project_id)
-            .collect();
-        for id in ["u58R1TMW", "Aqlf1Shp"] {
+            .map_err(|e| AppError::Other(e.to_string()))??;
+        let b = bridge::for_profile(&p.loader, &p.mc_version).ok_or_else(|| AppError::Other("no bridge for this profile".into()))?;
+        for id in &b.requires {
+            let present: Vec<String> = modrinth::list_installed(&state.http, &dir, &p.mc_version, &p.loader, false)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|f| f.project_id)
+                .collect();
             if !present.iter().any(|x| x == id) {
-                modrinth::install(&app, &state.http, &dir, "mod", &p.mc_version, "neoforge", id, None).await?;
+                modrinth::install(&app, &state.http, &dir, "mod", &p.mc_version, &p.loader, id, None).await?;
             }
         }
         return modrinth::install(&app, &state.http, &dir, "mod", &p.mc_version, &loader, &project_id, version_id.as_deref()).await;
@@ -951,6 +957,11 @@ async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: Stri
     let installed = install_profile_inner(&app, &state, &p).await?;
     apply_perf_to_profile(&app, &state, &p).await?;
     let layout = state.layout().await;
+    // Experimental loader bridges can break worlds: keep a daily backup of each world.
+    let dir = state.profiles().await.dir(&p.id);
+    if bridge::is_bridged(&dir) {
+        let _ = tokio::task::spawn_blocking(move || worlds::backup_stale(&dir, 24 * 3600)).await;
+    }
     let s = state.settings.lock().await.clone();
     let opts = launch::LaunchOptions {
         instance: p.id.clone(),
@@ -963,6 +974,62 @@ async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: Stri
     let _g = state.profiles_lock.lock().await;
     state.profiles().await.touch_played(&p.id)?;
     Ok(pid)
+}
+
+/// Dev-only: experimental bridges (Connector on NeoForge 1.21.1, Kilt on Fabric 1.21.1) + stale world backups.
+#[cfg(debug_assertions)]
+fn selftest_bridge(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let dir = state.layout().await.root.join("selftest-bridge");
+        let _ = std::fs::remove_dir_all(&dir);
+        let r: AppResult<()> = async {
+            for (host, mc) in [("neoforge", "1.21.1"), ("fabric", "1.21.1"), ("forge", "1.20.1"), ("quilt", "1.21.1")] {
+                let d = dir.join(host);
+                let b = bridge::for_profile(host, mc);
+                println!("[{host} {mc}] bridge: {:?}", b.as_ref().map(|b| (b.name, b.guest)));
+                let Some(b) = b else { continue };
+                let loader = bridge::effective_loader(host, mc, Some(true));
+                let mut pick = None;
+                for page in 0..6 {
+                    let hits = modrinth::search(&state.http, "", "mod", mc, &loader, "downloads", page * 20).await?;
+                    pick = hits.hits.into_iter().find(|h| {
+                        h.display_categories.iter().any(|c| c == b.guest) && !h.display_categories.iter().any(|c| c == host) && h.project_id != "P7dR8mSH"
+                    });
+                    if pick.is_some() {
+                        break;
+                    }
+                }
+                let guest_only = pick.ok_or_else(|| AppError::Other("no guest-only mod in results".into()))?;
+                // Fabric API on Connector must turn into Forgified Fabric API.
+                if b.name == "connector" {
+                    let n = modrinth::install(&app, &state.http, &d, "mod", mc, &loader, "P7dR8mSH", None).await?;
+                    println!("  fabric api via connector -> {n:?}");
+                }
+                println!("  guest-only pick: {} ({})", guest_only.title, guest_only.project_id);
+                for id in &b.requires {
+                    let n = modrinth::install(&app, &state.http, &d, "mod", mc, host, id, None).await?;
+                    println!("  bridge mod: {n:?}");
+                }
+                let n = modrinth::install(&app, &state.http, &d, "mod", mc, &loader, &guest_only.project_id, None).await?;
+                println!("  bridged install: {n:?}");
+                println!("  is_bridged: {}", bridge::is_bridged(&d));
+            }
+            let w = dir.join("worldtest");
+            std::fs::create_dir_all(w.join("saves/My World/region")).unwrap();
+            std::fs::write(w.join("saves/My World/level.dat"), b"x").unwrap();
+            println!("backup 1: {:?}", worlds::backup_stale(&w, 3600)?);
+            println!("backup 2 (should be empty): {:?}", worlds::backup_stale(&w, 3600)?);
+            Ok(())
+        }
+        .await;
+        match r {
+            Ok(()) => println!("SELFTEST BRIDGE OK"),
+            Err(e) => println!("SELFTEST BRIDGE FAILED: {e}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        app.exit(0);
+    });
 }
 
 /// Dev-only: Modrinth round trip in a throwaway folder (install with dependencies, list, disable, remove).
@@ -1211,7 +1278,7 @@ pub fn run() {
             // The window starts hidden (no white flash). Self-tests keep it hidden so
             // they never steal focus from other apps.
             let headless = cfg!(debug_assertions)
-                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE"]
+                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE", "VIENTO_SELFTEST_BRIDGE"]
                     .iter()
                     .any(|k| std::env::var(k).is_ok());
             #[cfg(debug_assertions)]
@@ -1251,6 +1318,10 @@ pub fn run() {
             #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_MODRINTH").is_ok() {
                 selftest_modrinth(app.handle().clone());
+            }
+            #[cfg(debug_assertions)]
+            if std::env::var("VIENTO_SELFTEST_BRIDGE").is_ok() {
+                selftest_bridge(app.handle().clone());
             }
             if !headless {
                 if let Some(w) = app.get_webview_window("main") {
@@ -1298,7 +1369,7 @@ pub fn run() {
             backup_world,
             list_loader_versions,
             mr_search,
-            connector_available,
+            bridge_info,
             list_worlds,
             create_share_code,
             import_share_code,

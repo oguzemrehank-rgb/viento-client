@@ -1,15 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowUpCircle, Check, Download, ExternalLink, Loader2, Package, RefreshCw, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowUpCircle, Check, Download, ExternalLink, Loader2, Package, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { tr } from "../i18n/tr";
 import { isTauri } from "../lib/accounts";
-import { loaderLabel, useProfiles } from "../lib/profiles";
+import { loaderLabel, useProfiles, type Loader } from "../lib/profiles";
 import { formatCount } from "../lib/format";
 
 type Kind = "mod" | "resourcepack" | "shader" | "datapack" | "modpack";
-type Tab = "discover" | "installed";
+type Tab = "discover" | "installed" | "compat";
+interface BridgeInfo {
+  name: "connector" | "kilt";
+  host: string;
+  guest: string;
+  available: boolean;
+  installed: boolean;
+}
 type Source = "modrinth" | "curseforge";
 
 interface Hit {
@@ -71,18 +78,20 @@ export function ModsPage() {
   const [worlds, setWorlds] = useState<string[]>([]);
   const [world, setWorld] = useState<string>("");
   const [notice, setNotice] = useState<string | null>(null);
-  const [connectorOk, setConnectorOk] = useState(false);
-  const [withFabric, setWithFabric] = useState(false);
+  const [bridgeInfo, setBridgeInfo] = useState<BridgeInfo | null>(null);
+  const [accepted, setAccepted] = useState(false);
 
-  // NeoForge profiles can run many Fabric mods through Sinytra Connector (when it supports the version).
+  // Experimental loader bridge for this profile: Connector (Fabric mods on NeoForge/Forge) or Kilt (NeoForge/Forge mods on Fabric).
   useEffect(() => {
-    setWithFabric(false);
-    setConnectorOk(false);
-    if (!selected || selected.loader !== "neoforge" || !isTauri()) return;
-    invoke<boolean>("connector_available", { profileId: selected.id })
-      .then(setConnectorOk)
-      .catch(() => setConnectorOk(false));
+    setBridgeInfo(null);
+    setAccepted(false);
+    if (!selected || !isTauri()) return;
+    invoke<BridgeInfo | null>("bridge_info", { profileId: selected.id })
+      .then(setBridgeInfo)
+      .catch(() => setBridgeInfo(null));
   }, [selected]);
+  const withFabric = tab === "compat" && accepted && !!bridgeInfo?.available;
+  const bridgeName = bridgeInfo?.name === "kilt" ? "Kilt" : "Sinytra Connector";
 
   const profileId = selected?.id;
   const vanillaMods = selected?.loader === "vanilla" && kind === "mod";
@@ -103,7 +112,9 @@ export function ModsPage() {
   // Modpacks only make sense in Discover.
   useEffect(() => {
     if (tab === "installed" && kind === "modpack") setKind("mod");
-  }, [tab, kind]);
+    if (tab === "compat" && kind !== "mod") setKind("mod");
+    if (tab === "compat" && source !== "modrinth") setSource("modrinth");
+  }, [tab, kind, source]);
 
   const installedProjects = useMemo(() => new Set(installed.map((i) => i.project_id).filter(Boolean)), [installed]);
 
@@ -129,6 +140,11 @@ export function ModsPage() {
   const runSearch = useCallback(
     async (offset: number) => {
       if (!profileId || !isTauri() || vanillaMods) return;
+      if (tab === "compat" && !withFabric) {
+        setHits([]);
+        setTotal(0);
+        return;
+      }
       setLoading(true);
       setError(null);
       try {
@@ -146,7 +162,7 @@ export function ModsPage() {
                 kind,
                 index: sort,
                 offset,
-                withFabric: withFabric && kind === "mod",
+                bridge: withFabric && kind === "mod",
               });
         setHits((h) => (offset === 0 ? r.hits : [...h, ...r.hits]));
         setTotal(r.total_hits);
@@ -156,12 +172,12 @@ export function ModsPage() {
         setLoading(false);
       }
     },
-    [profileId, query, kind, sort, vanillaMods, source, cfReady, withFabric],
+    [profileId, query, kind, sort, vanillaMods, source, cfReady, withFabric, tab],
   );
 
   // Debounced search when inputs change.
   useEffect(() => {
-    if (tab !== "discover") return;
+    if (tab === "installed") return;
     const t = setTimeout(() => runSearch(0), 350);
     return () => clearTimeout(t);
   }, [runSearch, tab]);
@@ -203,7 +219,7 @@ export function ModsPage() {
           versionId: null,
           kind,
           world: worldArg,
-          withFabric: withFabric && kind === "mod" && needsConnector(h),
+          bridge: withFabric && kind === "mod" && needsConnector(h),
         });
         if (kind === "datapack") setNotice(tr.mods.datapackDone.replace("{world}", world));
       }
@@ -241,9 +257,12 @@ export function ModsPage() {
     for (const i of installed.filter((x) => x.update)) await updateFile(i);
   };
 
-  /** Fabric-only mod shown on a NeoForge profile: needs Sinytra Connector. */
+  /** Mod made only for the guest loader: it runs through the bridge (Connector / Kilt). */
   const needsConnector = (h: Hit) =>
-    selected?.loader === "neoforge" && h.display_categories.includes("fabric") && !h.display_categories.includes("neoforge");
+    !!bridgeInfo &&
+    h.display_categories.includes(bridgeInfo.guest) &&
+    !h.display_categories.includes(bridgeInfo.host) &&
+    !(bridgeInfo.host === "fabric" && h.display_categories.includes("quilt"));
 
   const shownInstalled = installed.filter((i) => i.kind === kind);
   const updates = installed.filter((i) => i.update).length;
@@ -274,6 +293,7 @@ export function ModsPage() {
           items={[
             ["discover", tr.mods.discover],
             ["installed", `${tr.mods.installedTab}${installed.length ? ` (${installed.length})` : ""}`],
+            ...(bridgeInfo ? ([["compat", tr.mods.compatTab]] as [Tab, string][]) : []),
           ]}
         />
         <Segmented
@@ -304,24 +324,37 @@ export function ModsPage() {
       </div>
 
       {vanillaMods && <p className="mt-4 text-xs text-warn">{tr.mods.vanillaWarn}</p>}
-      {selected?.loader === "neoforge" && kind === "mod" && tab === "discover" && (
-        <label className={`mt-3 flex items-start gap-2 text-xs ${connectorOk ? "text-muted" : "text-muted/50"}`}>
-          <input
-            type="checkbox"
-            disabled={!connectorOk}
-            checked={withFabric}
-            onChange={(e) => setWithFabric(e.target.checked)}
-            className="mt-0.5 accent-[#3ec5e8]"
-          />
-          <span>{connectorOk ? tr.mods.connector : tr.mods.connectorUnavailable}</span>
-        </label>
+      {tab === "compat" && bridgeInfo && (
+        <div className="mt-4 rounded-2xl border border-warn/40 bg-warn/10 p-4 text-xs space-y-2">
+          <p className="flex items-center gap-2 text-sm font-semibold text-warn">
+            <AlertTriangle size={16} /> {tr.mods.compatTitle.replace("{bridge}", bridgeName)}
+          </p>
+          <p className="text-text/90">
+            {(bridgeInfo.name === "kilt" ? tr.mods.compatKilt : tr.mods.compatConnector)
+              .replace("{host}", loaderLabel[bridgeInfo.host as Loader] ?? bridgeInfo.host)
+              .replace("{guest}", loaderLabel[bridgeInfo.guest as Loader] ?? bridgeInfo.guest)}
+          </p>
+          <ul className="list-disc pl-5 text-muted space-y-0.5">
+            <li>{tr.mods.compatRisk1}</li>
+            <li>{tr.mods.compatRisk2}</li>
+            <li>{tr.mods.compatRisk3}</li>
+          </ul>
+          {bridgeInfo.available ? (
+            <label className="flex items-center gap-2 pt-1 text-text">
+              <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="accent-[#3ec5e8]" />
+              {tr.mods.compatAccept}
+            </label>
+          ) : (
+            <p className="text-warn">{tr.mods.compatUnavailable.replace("{bridge}", bridgeName)}</p>
+          )}
+        </div>
       )}
       {needsWorld && <p className="mt-3 text-xs text-muted">{tr.mods.datapackSafety}</p>}
       {kind === "modpack" && <p className="mt-3 text-xs text-muted">{tr.mods.modpackHint}</p>}
       {notice && <p className="mt-3 text-xs text-good">{notice}</p>}
       {error && <p className="mt-3 text-xs text-red-300 break-all">{error}</p>}
 
-      {tab === "discover" && !vanillaMods && (
+      {tab !== "installed" && !vanillaMods && (tab === "discover" || withFabric) && (
         <>
           <div className="flex items-center gap-3 mt-4">
             <div className="flex-1 h-11 rounded-xl bg-panel border border-line flex items-center gap-2 px-3 focus-within:border-accent/60">
@@ -401,7 +434,7 @@ export function ModsPage() {
                       </button>
                       <span className="text-xs text-muted truncate">{tr.mods.by} {h.author}</span>
                       {withFabric && needsConnector(h) && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-warn/15 text-warn shrink-0">{tr.mods.viaConnector}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-warn/15 text-warn shrink-0">{tr.mods.viaBridge.replace("{bridge}", bridgeInfo?.name === "kilt" ? "Kilt" : "Connector")}</span>
                       )}
                     </div>
                     <p className="text-xs text-muted truncate mt-0.5">{h.description}</p>

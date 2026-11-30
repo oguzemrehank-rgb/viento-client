@@ -34,6 +34,30 @@ pub fn backup_world(profile_dir: &Path, world: &str) -> AppResult<PathBuf> {
     Ok(dest)
 }
 
+/// Backs up every world whose newest backup is older than `max_age` seconds (or missing).
+/// Used before risky changes (experimental loader bridges). Returns the worlds backed up.
+pub fn backup_stale(profile_dir: &Path, max_age: u64) -> AppResult<Vec<String>> {
+    let Ok(rd) = std::fs::read_dir(profile_dir.join("saves")) else { return Ok(vec![]) };
+    let now = crate::profiles::now();
+    let backups: Vec<String> = std::fs::read_dir(profile_dir.join("backups"))
+        .map(|r| r.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+        .unwrap_or_default();
+    let mut done = vec![];
+    for e in rd.filter_map(Result::ok).filter(|e| e.path().is_dir()) {
+        let world = e.file_name().to_string_lossy().into_owned();
+        let newest = backups
+            .iter()
+            .filter_map(|b| b.strip_prefix(&format!("{world}-"))?.strip_suffix(".zip")?.parse::<u64>().ok())
+            .max()
+            .unwrap_or(0);
+        if now.saturating_sub(newest) > max_age {
+            backup_world(profile_dir, &world)?;
+            done.push(world);
+        }
+    }
+    Ok(done)
+}
+
 /// A datapack zip must contain pack.mcmeta at its root.
 pub fn is_valid_datapack(zip_path: &Path) -> bool {
     std::fs::File::open(zip_path)

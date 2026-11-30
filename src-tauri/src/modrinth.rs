@@ -109,13 +109,17 @@ pub fn folder_for(kind: &str) -> &'static str {
 }
 
 /// Loaders whose mods a profile can use. Quilt also runs most Fabric mods.
+/// "host+guest" (experimental bridge, see bridge.rs) allows both.
 fn compatible_loaders(loader: &str) -> Vec<&'static str> {
+    if let Some((host, guest)) = loader.split_once('+') {
+        let mut v = compatible_loaders(host);
+        v.extend(compatible_loaders(guest));
+        return v;
+    }
     match loader {
         "fabric" => vec!["fabric"],
         "quilt" => vec!["quilt", "fabric"],
         "neoforge" => vec!["neoforge"],
-        // Fabric mods on NeoForge through Sinytra Connector.
-        "neoforge+fabric" => vec!["neoforge", "fabric"],
         "forge" => vec!["forge"],
         _ => vec![],
     }
@@ -174,6 +178,15 @@ pub async fn search_modpacks(http: &Client, query: &str, index: &str, offset: u3
 
 /// Versions of a project usable in this profile, newest first.
 pub async fn compatible_versions(http: &Client, project: &str, kind: &str, mc: &str, loader: &str) -> AppResult<Vec<Version>> {
+    // Bridged profile: a native build for the host loader always wins over a bridged one.
+    if kind == "mod" {
+        if let Some((host, _)) = loader.split_once('+') {
+            let native = Box::pin(compatible_versions(http, project, kind, mc, host)).await?;
+            if !native.is_empty() {
+                return Ok(native);
+            }
+        }
+    }
     let mut q: Vec<(&str, String)> = vec![
         ("game_versions", serde_json::to_string(&[mc]).unwrap()),
         ("include_changelog", "false".into()),
@@ -230,6 +243,12 @@ pub async fn install(
         .filter_map(|f| f.project_id)
         .collect();
 
+    // On NeoForge/Forge + Connector, Fabric API itself is replaced by Forgified Fabric API.
+    let (project_id, version_id) = if loader.ends_with("+fabric") && (project_id == "P7dR8mSH" || project_id == "fabric-api") {
+        ("Aqlf1Shp", None)
+    } else {
+        (project_id, version_id)
+    };
     let mut queue: Vec<(String, Option<String>)> = vec![(project_id.to_string(), version_id.map(String::from))];
     let mut seen: HashSet<String> = HashSet::new();
     let mut jobs = vec![];
@@ -257,8 +276,8 @@ pub async fn install(
         names.push(file.filename.clone());
         if kind == "mod" {
             for d in v.dependencies.iter().filter(|d| d.dependency_type == "required") {
-                // On NeoForge + Connector, Fabric API is replaced by Forgified Fabric API.
-                if loader == "neoforge+fabric" && d.project_id.as_deref() == Some("P7dR8mSH") {
+                // On NeoForge/Forge + Connector, Fabric API is replaced by Forgified Fabric API.
+                if loader.ends_with("+fabric") && d.project_id.as_deref() == Some("P7dR8mSH") {
                     queue.push(("Aqlf1Shp".to_string(), None));
                     continue;
                 }
