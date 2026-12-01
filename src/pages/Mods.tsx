@@ -1,9 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { AlertTriangle, ArrowUpCircle, Check, Download, ExternalLink, Loader2, Package, RefreshCw, Search, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { AlertTriangle, ArrowUpCircle, Check, Download, ExternalLink, FilePlus2, Loader2, Package, RefreshCw, Search, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { VisualSuggestions } from "../components/VisualSuggestions";
+import { ModDetail } from "../components/ModDetail";
 import { tr } from "../i18n/tr";
 import { isTauri } from "../lib/accounts";
 import { loaderLabel, useProfiles, type Loader } from "../lib/profiles";
@@ -71,6 +74,8 @@ export function ModsPage() {
   const [source, setSource] = useState<Source>("modrinth");
   const [cfReady, setCfReady] = useState(false);
   const [manual, setManual] = useState<CfInstallResult["manual"]>([]);
+  const [detail, setDetail] = useState<Hit | null>(null);
+  const [dragOver, setDragOver] = useState(false);
 
   useEffect(() => {
     if (isTauri()) invoke<boolean>("cf_available").then(setCfReady).catch(() => setCfReady(false));
@@ -117,8 +122,51 @@ export function ModsPage() {
     if (tab === "compat" && source !== "modrinth") setSource("modrinth");
   }, [tab, kind, source]);
 
+  /** Copies .jar/.zip files from disk into the selected profile (mods, packs, datapacks). */
+  const addFiles = useCallback(
+    async (paths: string[]) => {
+      if (!profileId || paths.length === 0 || kind === "modpack") return;
+      setError(null);
+      setNotice(null);
+      try {
+        const names = await invoke<string[]>("add_local_files", { profileId, kind, paths, world: worldArg });
+        setNotice(tr.mods.filesAdded.replace("{n}", String(names.length)));
+        setTab("installed");
+        await loadInstalledRef.current?.(false);
+        reload();
+      } catch (e) {
+        setError(errText(e));
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profileId, kind, worldArg],
+  );
+
+  const pickFiles = async () => {
+    const ext = kind === "mod" ? "jar" : "zip";
+    const picked = await openDialog({ multiple: true, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+    if (picked) addFiles(Array.isArray(picked) ? picked : [picked]);
+  };
+
+  // Drag & drop files onto the window.
+  useEffect(() => {
+    if (!isTauri()) return;
+    const un = getCurrentWebview().onDragDropEvent((e) => {
+      if (e.payload.type === "over" || e.payload.type === "enter") setDragOver(true);
+      else if (e.payload.type === "leave") setDragOver(false);
+      else if (e.payload.type === "drop") {
+        setDragOver(false);
+        addFiles(e.payload.paths);
+      }
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [addFiles]);
+
   const installedProjects = useMemo(() => new Set(installed.map((i) => i.project_id).filter(Boolean)), [installed]);
 
+  const loadInstalledRef = useRef<((withUpdates: boolean) => Promise<void>) | null>(null);
   const loadInstalled = useCallback(
     async (withUpdates: boolean) => {
       if (!profileId || !isTauri()) return;
@@ -137,6 +185,7 @@ export function ModsPage() {
     },
     [profileId, needsWorld, world, worldArg],
   );
+  loadInstalledRef.current = loadInstalled;
 
   const runSearch = useCallback(
     async (offset: number) => {
@@ -308,6 +357,15 @@ export function ModsPage() {
             ...(tab === "discover" ? ([["modpack", tr.mods.kindModpack]] as [Kind, string][]) : []),
           ]}
         />
+        {kind !== "modpack" && (
+          <button
+            onClick={pickFiles}
+            title={tr.mods.addFilesHint}
+            className="h-10 px-3 rounded-xl bg-panel border border-line text-sm text-muted hover:text-text flex items-center gap-2 ml-auto order-last"
+          >
+            <FilePlus2 size={16} /> {tr.mods.addFiles}
+          </button>
+        )}
         {needsWorld && (
           <select
             value={world}
@@ -432,7 +490,9 @@ export function ModsPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-baseline gap-2">
                       <button
-                        onClick={() => openUrl(h.website_url ?? `https://modrinth.com/project/${h.slug}`)}
+                        onClick={() =>
+                          h.project_id.startsWith("cf:") ? openUrl(h.website_url ?? "https://www.curseforge.com/minecraft") : setDetail(h)
+                        }
                         className="font-semibold text-sm hover:underline truncate"
                       >
                         {h.title}
@@ -518,7 +578,9 @@ export function ModsPage() {
                 )}
                 {i.slug && (
                   <button
-                    onClick={() => openUrl(`https://modrinth.com/project/${i.slug}`)}
+                    onClick={() =>
+                      setDetail({ project_id: i.project_id ?? i.slug!, slug: i.slug!, title: i.title ?? i.file_name, description: "", author: "", downloads: 0, icon_url: i.icon_url, display_categories: [] })
+                    }
                     className="h-8 w-8 grid place-items-center rounded-lg text-muted hover:text-text hover:bg-panel-2"
                   >
                     <ExternalLink size={14} />
@@ -536,6 +598,24 @@ export function ModsPage() {
             ))}
           </div>
         </>
+      )}
+      {dragOver && kind !== "modpack" && (
+        <div className="fixed inset-0 z-40 bg-black/60 grid place-items-center pointer-events-none">
+          <div className="rounded-2xl border-2 border-dashed border-accent px-10 py-8 text-center">
+            <FilePlus2 size={32} className="mx-auto text-accent" />
+            <p className="mt-2 font-semibold">{tr.mods.dropHere}</p>
+            <p className="text-xs text-muted mt-1">{selected?.name}</p>
+          </div>
+        </div>
+      )}
+      {detail && (
+        <ModDetail
+          projectId={detail.project_id}
+          installed={installedProjects.has(detail.project_id)}
+          busy={!!busy[detail.project_id]}
+          onInstall={() => install(detail)}
+          onClose={() => setDetail(null)}
+        />
       )}
     </div>
   );

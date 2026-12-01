@@ -46,3 +46,19 @@ body,
   stroke-dasharray: 120 480;
   animation: wind 6s linear infinite;
 }
+
+/* Modrinth project descriptions inside the launcher (ModDetail) */
+.mod-body h1 { font-size: 1.25rem; font-weight: 700; margin: 1rem 0 0.5rem; }
+.mod-body h2 { font-size: 1.1rem; font-weight: 700; margin: 1rem 0 0.5rem; }
+.mod-body h3, .mod-body h4 { font-weight: 600; margin: 0.8rem 0 0.4rem; }
+.mod-body p { margin: 0.5rem 0; color: var(--color-text); }
+.mod-body ul { list-style: disc; padding-left: 1.4rem; margin: 0.5rem 0; }
+.mod-body ol { list-style: decimal; padding-left: 1.4rem; margin: 0.5rem 0; }
+.mod-body a { color: var(--color-accent); text-decoration: underline; cursor: pointer; }
+.mod-body img { max-width: 100%; height: auto; display: inline-block; border-radius: 8px; }
+.mod-body code { background: var(--color-panel-2); padding: 0 4px; border-radius: 4px; font-size: 0.85em; }
+.mod-body pre { background: var(--color-panel-2); padding: 0.75rem; border-radius: 8px; overflow-x: auto; }
+.mod-body blockquote { border-left: 3px solid var(--color-line); padding-left: 0.75rem; color: var(--color-muted); }
+.mod-body table { border-collapse: collapse; margin: 0.5rem 0; }
+.mod-body td, .mod-body th { border: 1px solid var(--color-line); padding: 4px 8px; }
+.mod-body hr { border-color: var(--color-line); margin: 1rem 0; }

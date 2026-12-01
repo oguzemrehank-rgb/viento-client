@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Cpu, Gauge, Loader2, MemoryStick, MonitorSmartphone, ScanLine, Wifi } from "lucide-react";
+import { ChevronDown, Cpu, Gauge, Info, Loader2, MemoryStick, MonitorSmartphone, ScanLine, Wifi } from "lucide-react";
 import { useEffect, useState } from "react";
 import { tr } from "../i18n/tr";
 import { isTauri } from "../lib/accounts";
@@ -185,12 +185,51 @@ export function SmartOptimization({ onScanned }: { onScanned?: (r: ScanResult) =
           </div>
         </>
       )}
+      <ModGuide />
       {busy === "apply" && (
         <p className="text-xs text-muted flex items-center gap-2">
           <Loader2 size={14} className="animate-spin" /> {tr.perf.applying}
         </p>
       )}
       {note && <p className="text-xs text-good">{note}</p>}
+    </div>
+  );
+}
+
+/** Short, skippable explanation of every optimization mod (collapsed by default). */
+function ModGuide() {
+  const [open, setOpen] = useState(false);
+  const groups: [string, string[]][] = [
+    [tr.opt.guide.core, ["sodium", "lithium", "ferrite-core", "immediatelyfast", "entityculling", "modernfix", "dynamic-fps"]],
+    [tr.opt.cat.weak_gpu, ["moreculling", "badoptimizations"]],
+    [tr.opt.cat.weak_cpu, ["c2me-fabric", "scalablelux", "noisium", "vmp-fabric", "clumps"]],
+    [tr.opt.cat.low_ram, ["memoryleakfix"]],
+    [tr.opt.cat.slow_net, ["krypton"]],
+    [tr.opt.cat.strong, ["iris", "sodium-extra"]],
+  ];
+  return (
+    <div className="rounded-xl border border-line">
+      <button onClick={() => setOpen((o) => !o)} className="w-full h-10 px-3 flex items-center gap-2 text-xs text-muted hover:text-text">
+        <Info size={14} /> {tr.opt.guide.title}
+        <ChevronDown size={14} className={`ml-auto transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="px-3 pb-3 space-y-3">
+          <p className="text-[11px] text-muted">{tr.opt.guide.intro}</p>
+          {groups.map(([title, slugs]) => (
+            <div key={title}>
+              <p className="text-[11px] font-semibold mb-1">{title}</p>
+              <ul className="space-y-0.5">
+                {slugs.map((s) => (
+                  <li key={s} className="text-[11px] text-muted">
+                    <span className="text-text">{MOD_NAMES[s] ?? s}</span>: {(tr.opt.guide.mods as Record<string, string>)[s]}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -30,7 +30,7 @@ export default function App() {
               <Sidebar page={page} onChange={setPage} />
               <main className="flex-1 min-w-0 overflow-y-auto">
                 {page === "home" && <HomePage onAccounts={() => setPage("accounts")} />}
-                {page === "profiles" && <ProfilesPage onPlay={() => setPage("home")} />}
+                {page === "profiles" && <ProfilesPage onPlay={() => setPage("home")} onBrowseMods={() => setPage("mods")} />}
                 {page === "mods" && <ModsPage />}
                 {page === "servers" && <ServersPage onPlay={() => setPage("home")} />}
                 {page === "worlds" && <WorldsPage />}

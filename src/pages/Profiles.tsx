@@ -8,9 +8,10 @@ import { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n/tr";
 import { PageHeader } from "../components/PageHeader";
 import { ProfileDialog } from "../components/ProfileDialog";
+import { ProfileDetail } from "../components/ProfileDetail";
 import { formatDate, loaderLabel, useProfiles, type Profile } from "../lib/profiles";
 
-export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
+export function ProfilesPage({ onPlay, onBrowseMods }: { onPlay: () => void; onBrowseMods: () => void }) {
   const { profiles, create, update, remove, duplicate, openFolder, select, loading, reload } = useProfiles();
   const [dialog, setDialog] = useState<{ mode: "create" } | { mode: "edit"; profile: Profile } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Profile | null>(null);
@@ -18,6 +19,7 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [sharing, setSharing] = useState<Profile | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [importingCode, setImportingCode] = useState(false);
   const [importingLaunchers, setImportingLaunchers] = useState(false);
 
@@ -97,7 +99,11 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-4 mt-6">
         {profiles.map((p) => (
-          <div key={p.id} className="rounded-2xl bg-panel border border-line overflow-visible hover:border-muted/40 transition relative">
+          <div
+            key={p.id}
+            onClick={() => setDetailId(p.id)}
+            className="rounded-2xl bg-panel border border-line overflow-visible hover:border-muted/40 transition relative cursor-pointer"
+          >
             <div className="h-20 rounded-t-2xl" style={{ background: `linear-gradient(135deg, ${p.color}55, transparent)` }} />
             <div className="p-4 -mt-8">
               <div className="flex items-end justify-between">
@@ -109,7 +115,8 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
                 </div>
                 <button
                   title={tr.home.play}
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     select(p.id);
                     onPlay();
                   }}
@@ -125,6 +132,7 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
                     {p.mc_version} · {formatDate(p.last_played) ? `${tr.home.lastPlayed}: ${formatDate(p.last_played)}` : tr.profiles.never}
                   </div>
                 </div>
+                <div onClick={(e) => e.stopPropagation()}>
                 <Menu
                   items={[
                     { icon: Pencil, label: tr.profiles.edit, run: () => setDialog({ mode: "edit", profile: p }) },
@@ -135,6 +143,7 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
                     { icon: Trash2, label: tr.profiles.delete, danger: true, run: () => setConfirmDelete(p) },
                   ]}
                 />
+                </div>
               </div>
               <div className="flex flex-wrap gap-2 mt-3 text-[11px]">
                 <span className="px-2 py-1 rounded-md bg-panel-2 border border-line">{loaderLabel[p.loader]}</span>
@@ -150,6 +159,22 @@ export function ProfilesPage({ onPlay }: { onPlay: () => void }) {
         ))}
       </div>
 
+      {detailId && profiles.find((x) => x.id === detailId) && (
+        <ProfileDetail
+          profile={profiles.find((x) => x.id === detailId)!}
+          onClose={() => setDetailId(null)}
+          onEdit={() => setDialog({ mode: "edit", profile: profiles.find((x) => x.id === detailId)! })}
+          onPlay={() => {
+            select(detailId);
+            onPlay();
+          }}
+          onBrowseMods={() => {
+            select(detailId);
+            onBrowseMods();
+          }}
+          onChanged={() => reload()}
+        />
+      )}
       {sharing && <ShareCodeDialog profile={sharing} onClose={() => setSharing(null)} />}
       {importingLaunchers && <ImportLaunchersDialog onClose={() => setImportingLaunchers(false)} onDone={() => reload()} />}
       {importingCode && (

@@ -11,7 +11,6 @@ use std::time::Duration;
 /// Discord Developer Portal -> Applications -> "Viento Client" -> Application ID.
 pub const DISCORD_APP_ID: &str = "1576985728557125823";
 const DISCORD_INVITE: &str = "https://discord.gg/wqxzdGCrwm";
-const WEBSITE: &str = "https://github.com/oguzemrehank-rgb/viento-client";
 
 pub enum Msg {
     Enabled(bool),
@@ -82,7 +81,7 @@ fn idle_activity() -> Value {
     json!({
         "details": "In the launcher",
         "assets": { "large_image": "logo", "large_text": "Viento Client" },
-        "buttons": [{ "label": "Discord", "url": DISCORD_INVITE }, { "label": "Viento Client", "url": WEBSITE }]
+        "buttons": [{ "label": "Discord", "url": DISCORD_INVITE }]
     })
 }
 
@@ -99,7 +98,7 @@ fn playing_activity(mc: &str, loader: &str, profile: &str) -> Value {
         "state": profile,
         "timestamps": { "start": crate::profiles::now() },
         "assets": { "large_image": "logo", "large_text": "Viento Client" },
-        "buttons": [{ "label": "Discord", "url": DISCORD_INVITE }, { "label": "Viento Client", "url": WEBSITE }]
+        "buttons": [{ "label": "Discord", "url": DISCORD_INVITE }]
     })
 }
 

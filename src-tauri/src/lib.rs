@@ -423,6 +423,49 @@ async fn profile_and_dir(state: &AppState, id: &str) -> AppResult<(profiles::Pro
 }
 
 /// Datapacks live inside a world (saves/<world>/datapacks); everything else in the profile.
+/// Copies files the player picked (or dropped) into the profile: mods (.jar), resource packs,
+/// shader packs and datapacks (.zip). Datapacks: world backed up first and validated.
+#[tauri::command]
+async fn add_local_files(state: State<'_, AppState>, profile_id: String, kind: String, paths: Vec<String>, world: Option<String>) -> AppResult<Vec<String>> {
+    let (p, dir) = profile_and_dir(&state, &profile_id).await?;
+    if kind == "mod" && p.loader == "vanilla" {
+        return Err(AppError::Other("vanilla profiles cannot load mods; pick Fabric, Quilt, NeoForge or Forge".into()));
+    }
+    let base = content_base(&dir, &kind, world.as_deref())?;
+    let target = base.join(modrinth::folder_for(&kind));
+    std::fs::create_dir_all(&target).map_err(|e| AppError::Storage(e.to_string()))?;
+    if kind == "datapack" {
+        let (d, w) = (dir.clone(), world.clone().unwrap_or_default());
+        tokio::task::spawn_blocking(move || worlds::backup_world(&d, &w)).await.map_err(|e| AppError::Other(e.to_string()))??;
+    }
+    let want_ext = if kind == "mod" { "jar" } else { "zip" };
+    let mut names = vec![];
+    for path in paths {
+        let src = PathBuf::from(&path);
+        let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        if ext != want_ext || !src.is_file() {
+            return Err(AppError::Other(format!("{}: expected a .{want_ext} file", src.display())));
+        }
+        // Must be a real zip/jar (PK header).
+        let mut head = [0u8; 2];
+        use std::io::Read;
+        std::fs::File::open(&src).and_then(|mut f| f.read_exact(&mut head)).map_err(|e| AppError::Storage(e.to_string()))?;
+        if &head != b"PK" {
+            return Err(AppError::Other(format!("{}: not a valid archive", src.display())));
+        }
+        let name = src.file_name().unwrap().to_string_lossy().into_owned();
+        std::fs::copy(&src, target.join(&name)).map_err(|e| AppError::Storage(e.to_string()))?;
+        names.push(name);
+    }
+    if kind == "datapack" {
+        let bad = worlds::reject_invalid_datapacks(&base, &names);
+        if !bad.is_empty() {
+            return Err(AppError::Other(format!("not a valid datapack, removed: {}", bad.join(", "))));
+        }
+    }
+    Ok(names)
+}
+
 fn content_base(profile_dir: &std::path::Path, kind: &str, world: Option<&str>) -> AppResult<PathBuf> {
     match (kind, world) {
         ("datapack", Some(w)) | (_, Some(w)) if !w.is_empty() => {
@@ -1008,6 +1051,21 @@ async fn set_performance_mode(app: tauri::AppHandle, state: State<'_, AppState>,
     Ok(settings_view(&state).await)
 }
 
+/// Skin/cape PNG from Mojang's texture server as a data URL (avoids CORS in the 3D viewer).
+#[tauri::command]
+async fn texture_data_url(state: State<'_, AppState>, url: String) -> AppResult<String> {
+    use base64::Engine;
+    let u = reqwest::Url::parse(&url).map_err(|e| AppError::Other(e.to_string()))?;
+    if u.host_str() != Some("textures.minecraft.net") {
+        return Err(AppError::Other("only Minecraft textures are allowed".into()));
+    }
+    let bytes = state.http.get(u).send().await?.error_for_status()?.bytes().await?;
+    if bytes.len() > 1024 * 1024 {
+        return Err(AppError::Other("texture too large".into()));
+    }
+    Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+}
+
 #[derive(serde::Serialize)]
 struct ScanResult {
     hardware: hardware::Hardware,
@@ -1532,6 +1590,8 @@ pub fn run() {
             install_profile,
             set_performance_mode,
             scan_hardware,
+            texture_data_url,
+            add_local_files,
             optimization_plan,
             set_optimization,
             hud_supported,

@@ -41,6 +41,19 @@ export function SkinsPage() {
   const ctx = () => editRef.current!.getContext("2d")!;
   const refresh3d = () => viewer.current?.loadSkin(editRef.current!, { model: variant === "slim" ? "slim" : "default" });
 
+  // Show the active cape (Mojang/Minecon/Migrator...) on the 3D model.
+  const showCape = (p: Profile | null) => {
+    const cape = p?.capes.find((c) => c.state === "ACTIVE");
+    if (!viewer.current) return;
+    if (cape)
+      invoke<string>("texture_data_url", { url: cape.url })
+        .then((d) => viewer.current?.loadCape(d))
+        .catch(() => viewer.current?.resetCape());
+    else viewer.current.resetCape();
+  };
+
+  useEffect(() => showCape(profile), [profile]);
+
   const loadImage = async (src: string | Blob) => {
     const img = typeof src === "string" ? await new Promise<HTMLImageElement>((res, rej) => {
       const i = new Image();
@@ -78,7 +91,9 @@ export function SkinsPage() {
           const active = p.skins.find((s) => s.state === "ACTIVE");
           if (active) {
             setVariant(active.variant?.toLowerCase() === "slim" ? "slim" : "classic");
-            loadImage(active.url).catch(() => {});
+            invoke<string>("texture_data_url", { url: active.url })
+              .then((d) => loadImage(d))
+              .catch(() => loadImage(active.url).catch(() => {}));
           }
         })
         .catch((e) => setMsg({ ok: false, text: errText(e) }));
