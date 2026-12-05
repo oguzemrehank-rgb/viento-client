@@ -49,6 +49,11 @@ public final class Modules {
     }
 
     public static final List<HudModule> ALL = new ArrayList<>();
+    /** PrtScn / Win+Shift+S: no pause menu while the snipping overlay has focus. */
+    public static final Toggle SNIP_FIX = on(new Toggle("snipfix", "util", "PrtSc"));
+    /** F2: ask in chat (copy to clipboard / save) instead of saving silently. */
+    public static final Toggle F2_SHOT = on(new Toggle("f2shot", "util", "F2"));
+
     public static final Zoom ZOOM = new Zoom();
     public static final Fullbright FULLBRIGHT = new Fullbright();
     public static final Toggle HIDE_BOSSBAR = new Toggle("hidebossbar", "util", "[-]");
@@ -97,9 +102,17 @@ public final class Modules {
         ALL.add(TOGGLE_SNEAK);
         ALL.add(NO_HURTCAM);
         ALL.add(new Stopwatch().normal());
+        ALL.add(new CountdownTimer());
+        ALL.add(SNIP_FIX);
+        ALL.add(F2_SHOT);
         ALL.add(new TntTimer().normal());
         ALL.add(new YawPitch().normal());
         ALL.add(new EntityCount().normal());
+    }
+
+    private static Toggle on(Toggle t) {
+        t.enabled = true;
+        return t;
     }
 
     private Modules() {
@@ -437,16 +450,38 @@ public final class Modules {
     // ------------------------------------------------------------------ HUD 0.2
 
     static final class Stopwatch extends HudModule {
-        private long start;
         Stopwatch() { super("stopwatch", "hud", false, 220, 4); }
         public String icon() { return "00:00"; }
         @Override
         public void tick(Minecraft mc) {
-            if (start == 0) start = System.currentTimeMillis();
+            Timers.autoStartStopwatch();
         }
         public void render(GuiGraphicsExtractor ctx, Minecraft mc) {
-            long ms = start == 0 ? 0 : System.currentTimeMillis() - start;
-            box(ctx, tr(mc), String.format("%02d:%02d.%d", ms / 60000, (ms / 1000) % 60, (ms / 100) % 10));
+            long ms = Timers.stopwatchMs();
+            String t = ms >= 3600_000
+                    ? String.format("%d:%02d:%02d.%d", ms / 3600_000, (ms / 60000) % 60, (ms / 1000) % 60, (ms / 100) % 10)
+                    : String.format("%02d:%02d.%d", ms / 60000, (ms / 1000) % 60, (ms / 100) % 10);
+            box(ctx, tr(mc), Timers.stopwatchRunning() ? t : t + " ||");
+        }
+    }
+
+    /** Countdown: /viento timer 5m (or the timer key), rings with a bell when it reaches zero. */
+    static final class CountdownTimer extends HudModule {
+        CountdownTimer() { super("timer", "hud", false, 220, 52); }
+        public String icon() { return "5:00"; }
+        public void render(GuiGraphicsExtractor ctx, Minecraft mc) {
+            if (Timers.ringing()) {
+                boolean on = (System.currentTimeMillis() / 400) % 2 == 0;
+                int c = color;
+                if (on) color = 5;
+                box(ctx, tr(mc), "Timer 00:00 !");
+                color = c;
+                return;
+            }
+            String t = Timers.format(Timers.timerLeftMs());
+            if (Timers.timerPaused()) t += " ||";
+            else if (!Timers.timerRunning()) t += " -";
+            box(ctx, tr(mc), "Timer " + t);
         }
     }
 

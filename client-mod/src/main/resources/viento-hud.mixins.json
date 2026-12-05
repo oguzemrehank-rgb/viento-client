@@ -2,6 +2,6 @@
   "required": true,
   "package": "gg.viento.hud.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["GameRendererMixin", "MouseMixin", "SimpleOptionAccessor", "InGameHudMixin", "BossBarHudMixin", "ChatHudMixin"],
+  "client": ["GameRendererMixin", "MouseMixin", "SimpleOptionAccessor", "InGameHudMixin", "BossBarHudMixin", "ChatHudMixin", "KeyboardMixin"],
   "injectors": { "defaultRequire": 1 }
 }

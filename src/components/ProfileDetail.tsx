@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { FilePlus2, FolderOpen, Loader2, Package, Pencil, Play, Plus, Power, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, FilePlus2, FolderOpen, Loader2, Package, Pencil, Play, Plus, Power, Stethoscope, Trash2, X } from "lucide-react";
+import { TransferMods } from "./TransferMods";
+import { CrashAssistant } from "./CrashAssistant";
 import { useCallback, useEffect, useState } from "react";
 import { tr } from "../i18n/tr";
 import { loaderLabel, type Profile } from "../lib/profiles";
@@ -53,6 +55,8 @@ export function ProfileDetail({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const [crashOpen, setCrashOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const run = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
     setError(null);
@@ -104,7 +108,13 @@ export function ProfileDetail({
             {modded && <Action icon={Plus} label={tr.profileDetail.addMods} onClick={onBrowseMods} />}
             {modded && <Action icon={FilePlus2} label={tr.mods.addFiles} onClick={addFiles} />}
             <Action icon={FolderOpen} label={tr.profiles.openFolder} onClick={() => invoke("open_profile_folder", { id: profile.id })} />
+            {items !== null && items.length > 0 && (
+              <Action icon={ArrowRightLeft} label={tr.transfer.button} onClick={() => setTransferOpen(true)} />
+            )}
+            <Action icon={Stethoscope} label={tr.crash.title} onClick={() => setCrashOpen(true)} />
           </div>
+          {transferOpen && <TransferMods from={profile} onClose={() => setTransferOpen(false)} onDone={onChanged} />}
+          {crashOpen && <CrashAssistant profileId={profile.id} since={0} exitCode={null} onClose={() => setCrashOpen(false)} />}
         </div>
 
         <div className="overflow-y-auto p-5 space-y-2 min-h-[200px]">

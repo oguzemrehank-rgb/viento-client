@@ -1,23 +1,19 @@
 import { invoke } from "@tauri-apps/api/core";
-import { AlertTriangle, ChevronDown, ChevronUp, FileText, Terminal } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, Stethoscope, Terminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n/tr";
 import { isTauri } from "../lib/accounts";
 import { useGame } from "../lib/game";
 import { useProfiles } from "../lib/profiles";
-
-interface CrashReport {
-  file_name: string;
-  path: string;
-  summary: string;
-}
+import { CrashAssistant, type Analysis } from "./CrashAssistant";
 
 /** Collapsible live game log, plus a crash card when the game exits with an error. */
 export function GameLog() {
   const game = useGame();
   const { selected } = useProfiles();
   const [open, setOpen] = useState(false);
-  const [crash, setCrash] = useState<CrashReport | null>(null);
+  const [crash, setCrash] = useState<Analysis | null>(null);
+  const [assistant, setAssistant] = useState(false);
   const startedAt = useRef<number>(0);
   const box = useRef<HTMLDivElement>(null);
 
@@ -30,8 +26,12 @@ export function GameLog() {
 
   useEffect(() => {
     if (game.lastExit === null || game.lastExit === 0 || !selected || !isTauri()) return;
-    invoke<CrashReport | null>("latest_crash_report", { profileId: selected.id, since: startedAt.current })
-      .then(setCrash)
+    invoke<Analysis>("analyze_crash", { profileId: selected.id, since: startedAt.current, exitCode: game.lastExit, file: null })
+      .then((a) => {
+        setCrash(a);
+        // Open the assistant right away when it recognised something.
+        if (a.problems.length > 0) setAssistant(true);
+      })
       .catch(() => setCrash(null));
     setOpen(true);
   }, [game.lastExit, selected]);
@@ -49,11 +49,17 @@ export function GameLog() {
           <div className="flex items-center gap-2 font-semibold">
             <AlertTriangle size={15} /> {tr.home.crashed}
           </div>
-          <pre className="mt-2 whitespace-pre-wrap font-mono text-[11px] opacity-80 max-h-28 overflow-y-auto">{crash.summary || crash.file_name}</pre>
-          <button onClick={() => invoke("open_path", { path: crash.path })} className="mt-2 flex items-center gap-1 underline">
-            <FileText size={13} /> {tr.home.openCrash}
+          {crash.summary && (
+            <pre className="mt-2 whitespace-pre-wrap font-mono text-[11px] opacity-80 max-h-28 overflow-y-auto">{crash.summary}</pre>
+          )}
+          <button onClick={() => setAssistant(true)} className="mt-2 h-8 px-3 rounded-lg bg-accent text-[#04202a] font-semibold flex items-center gap-1.5">
+            <Stethoscope size={14} /> {tr.crash.openAssistant}
+            {crash.problems.length > 0 && <span className="ml-1 rounded-full bg-[#04202a]/20 px-1.5">{crash.problems.length}</span>}
           </button>
         </div>
+      )}
+      {assistant && selected && (
+        <CrashAssistant profileId={selected.id} since={startedAt.current} exitCode={game.lastExit} onClose={() => setAssistant(false)} />
       )}
       {game.log.length > 0 && (
         <div className="rounded-xl border border-line bg-panel/80 backdrop-blur">

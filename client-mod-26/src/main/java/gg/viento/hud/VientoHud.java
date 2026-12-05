@@ -22,6 +22,9 @@ public final class VientoHud implements ClientModInitializer {
 
     private static KeyMapping menuKey;
     private static KeyMapping zoomKey;
+    private static KeyMapping stopwatchKey;
+    private static KeyMapping stopwatchResetKey;
+    private static KeyMapping timerKey;
 
     @Override
     public void onInitializeClient() {
@@ -33,11 +36,23 @@ public final class VientoHud implements ClientModInitializer {
                 new KeyMapping("key.viento-hud.menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_RSHIFT, category));
         zoomKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.viento-hud.zoom", InputConstants.Type.KEYBOARD, InputConstants.KEY_C, category));
+        stopwatchKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.viento-hud.stopwatch", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
+        stopwatchResetKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.viento-hud.stopwatch_reset", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
+        timerKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.viento-hud.timer", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
+        Commands.register();
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (menuKey.consumeClick()) {
                 mc.gui.setScreen(new MenuScreen(mc.gui.screen()));
             }
+            while (stopwatchKey.consumeClick()) Timers.stopwatchToggle();
+            while (stopwatchResetKey.consumeClick()) Timers.stopwatchReset();
+            while (timerKey.consumeClick()) Timers.timerToggle();
+            Timers.tick(mc);
+            Shots.tick();
             Modules.updateServer(mc);
             Modules.ZOOM.held = Modules.ZOOM.active() && zoomKey.isDown() && mc.gui.screen() == null;
             Modules.FULLBRIGHT.sync(mc);

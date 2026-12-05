@@ -1,7 +1,8 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-import { Download, ExternalLink, Loader2, X } from "lucide-react";
+import { Download, ExternalLink, Layers, Loader2, X } from "lucide-react";
+import { AddToProfiles, versionSummary } from "./AddToProfiles";
 import { useEffect, useMemo, useState } from "react";
 import { tr } from "../i18n/tr";
 import { formatCount } from "../lib/format";
@@ -25,6 +26,8 @@ interface Project {
   gallery: { url: string; title?: string | null; featured: boolean }[];
   client_side: string;
   server_side: string;
+  project_type: string;
+  game_versions: string[];
 }
 
 /** In-app Modrinth project page: description, gallery, links and an install button. */
@@ -43,6 +46,7 @@ export function ModDetail({
 }) {
   const [p, setP] = useState<Project | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [multi, setMulti] = useState(false);
 
   useEffect(() => {
     setP(null);
@@ -106,6 +110,9 @@ export function ModDetail({
                 {p.license ? ` · ${p.license.id}` : ""}
               </p>
             )}
+            {p && p.game_versions?.length > 0 && (
+              <p className="text-[11px] text-muted/80">{versionSummary(p.game_versions)}</p>
+            )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {installed ? (
@@ -117,6 +124,14 @@ export function ModDetail({
                 className="h-9 px-4 rounded-lg bg-accent text-[#04202a] text-sm font-semibold flex items-center gap-2 disabled:opacity-50"
               >
                 {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} {tr.mods.install}
+              </button>
+            )}
+            {p && p.project_type !== "modpack" && p.project_type !== "datapack" && (
+              <button
+                onClick={() => setMulti(true)}
+                className="h-9 px-3 rounded-lg bg-panel-2 border border-line text-sm flex items-center gap-2 hover:border-accent"
+              >
+                <Layers size={15} /> {tr.multi.button}
               </button>
             )}
             <button onClick={onClose} className="h-9 w-9 rounded-lg text-muted hover:text-text hover:bg-panel-2 grid place-items-center">
@@ -158,6 +173,18 @@ export function ModDetail({
           )}
         </div>
       </div>
+      {multi && p && (
+        <div onClick={(e) => e.stopPropagation()}>
+        <AddToProfiles
+          projectId={p.id}
+          title={p.title}
+          kind={p.project_type === "shader" ? "shader" : p.project_type}
+          gameVersions={p.game_versions ?? []}
+          loaders={p.loaders}
+          onClose={() => setMulti(false)}
+        />
+        </div>
+      )}
     </div>
   );
 }

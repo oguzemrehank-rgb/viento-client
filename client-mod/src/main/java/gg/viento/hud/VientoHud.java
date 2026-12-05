@@ -20,6 +20,9 @@ public final class VientoHud implements ClientModInitializer {
 
     private static KeyBinding menuKey;
     private static KeyBinding zoomKey;
+    private static KeyBinding stopwatchKey;
+    private static KeyBinding stopwatchResetKey;
+    private static KeyBinding timerKey;
 
     @Override
     public void onInitializeClient() {
@@ -31,10 +34,23 @@ public final class VientoHud implements ClientModInitializer {
         zoomKey = KeyBindingHelper.registerKeyBinding(
                 new KeyBinding("key.viento-hud.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, "category.viento-hud"));
 
+        stopwatchKey = KeyBindingHelper.registerKeyBinding(
+                new KeyBinding("key.viento-hud.stopwatch", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "category.viento-hud"));
+        stopwatchResetKey = KeyBindingHelper.registerKeyBinding(
+                new KeyBinding("key.viento-hud.stopwatch_reset", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "category.viento-hud"));
+        timerKey = KeyBindingHelper.registerKeyBinding(
+                new KeyBinding("key.viento-hud.timer", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "category.viento-hud"));
+        Commands.register();
+
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (menuKey.wasPressed()) {
                 mc.setScreen(new MenuScreen(mc.currentScreen));
             }
+            while (stopwatchKey.wasPressed()) Timers.stopwatchToggle();
+            while (stopwatchResetKey.wasPressed()) Timers.stopwatchReset();
+            while (timerKey.wasPressed()) Timers.timerToggle();
+            Timers.tick(mc);
+            Shots.tick();
             Modules.updateServer(mc);
             Modules.ZOOM.held = Modules.ZOOM.active() && zoomKey.isPressed() && mc.currentScreen == null;
             Modules.FULLBRIGHT.sync(mc);

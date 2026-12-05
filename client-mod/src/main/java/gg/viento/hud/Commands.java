@@ -1,0 +1,73 @@
+package gg.viento.hud;
+
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+
+/**
+ * Client-side chat commands (never sent to the server):
+ *   /viento timer 5m | 90s | 1h30m | 2:30 | stop | pause
+ *   /viento stopwatch start | pause | reset
+ *   /viento shot copy | save | both   (buttons of the F2 message)
+ */
+final class Commands {
+    private Commands() {
+    }
+
+    private static int say(FabricClientCommandSource src, Text t) {
+        src.sendFeedback(Text.literal("[Viento] ").formatted(Formatting.AQUA).append(t));
+        return 1;
+    }
+
+    static void register() {
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> dispatcher.register(literal("viento")
+                .then(literal("timer")
+                        .executes(c -> {
+                            Timers.timerToggle();
+                            return say(c.getSource(), Text.translatable("viento-hud.timer.started", Timers.format(Timers.timerLeftMs())));
+                        })
+                        .then(literal("stop").executes(c -> {
+                            Timers.timerStop();
+                            return say(c.getSource(), Text.translatable("viento-hud.timer.stopped"));
+                        }))
+                        .then(literal("pause").executes(c -> {
+                            Timers.timerToggle();
+                            return 1;
+                        }))
+                        .then(argument("time", StringArgumentType.greedyString()).executes(c -> {
+                            int sec = Timers.parseDuration(StringArgumentType.getString(c, "time").replace(" ", ""));
+                            if (sec <= 0) return say(c.getSource(), Text.translatable("viento-hud.timer.bad").formatted(Formatting.RED));
+                            Timers.timerStart(sec);
+                            return say(c.getSource(), Text.translatable("viento-hud.timer.started", Timers.format(sec * 1000L)));
+                        })))
+                .then(literal("stopwatch")
+                        .then(literal("start").executes(c -> {
+                            Timers.stopwatchStart();
+                            return say(c.getSource(), Text.translatable("viento-hud.stopwatch.msg", "start"));
+                        }))
+                        .then(literal("pause").executes(c -> {
+                            Timers.stopwatchPause();
+                            return say(c.getSource(), Text.translatable("viento-hud.stopwatch.msg", "pause"));
+                        }))
+                        .then(literal("reset").executes(c -> {
+                            Timers.stopwatchReset();
+                            return say(c.getSource(), Text.translatable("viento-hud.stopwatch.msg", "reset"));
+                        })))
+                .then(literal("shot")
+                        .then(literal("copy").executes(c -> shot(c.getSource(), "copy")))
+                        .then(literal("save").executes(c -> shot(c.getSource(), "save")))
+                        .then(literal("both").executes(c -> shot(c.getSource(), "both"))))));
+    }
+
+    private static int shot(FabricClientCommandSource src, String action) {
+        Text err = Shots.handle(MinecraftClient.getInstance(), action);
+        if (err != null) say(src, err);
+        return 1;
+    }
+}

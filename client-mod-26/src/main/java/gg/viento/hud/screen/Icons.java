@@ -31,6 +31,7 @@ final class Icons {
 
     /** Slot index, or -1 when the module has no icon. */
     static int slot(String id) {
+        if (id.equals("timer")) id = "stopwatch";
         return SLOT.getOrDefault(id, -1);
     }
 }

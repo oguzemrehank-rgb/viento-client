@@ -480,3 +480,276 @@ pub async fn update_file(
     download::emit(app, "done", 1, 1);
     Ok(f.filename)
 }
+
+// ------------------------------------------------------------ install plan (preview before installing)
+
+#[derive(Serialize, Clone)]
+pub struct PlanItem {
+    pub project_id: String,
+    pub title: String,
+    /// Already in the profile (nothing to download).
+    pub installed: bool,
+}
+
+#[derive(Serialize, Clone)]
+pub struct PlanConflict {
+    pub project_id: String,
+    pub title: String,
+    pub file_name: Option<String>,
+    /// "new_says" = the mod being added lists it as incompatible; "installed_says" = an installed mod lists the new one.
+    pub reason: String,
+}
+
+#[derive(Serialize, Clone)]
+pub struct InstallPlan {
+    pub compatible: bool,
+    pub already_installed: bool,
+    pub version_id: Option<String>,
+    pub version_number: Option<String>,
+    /// Required mods that will be installed too (or are already there).
+    pub required: Vec<PlanItem>,
+    pub optional: Vec<PlanItem>,
+    pub conflicts: Vec<PlanConflict>,
+}
+
+async fn get_versions(http: &Client, ids: &[String]) -> Vec<Version> {
+    if ids.is_empty() {
+        return vec![];
+    }
+    let Ok(r) = http.get(format!("{API}/versions")).query(&[("ids", serde_json::to_string(ids).unwrap())]).send().await else {
+        return vec![];
+    };
+    match check(r) {
+        Ok(r) => r.json().await.unwrap_or_default(),
+        Err(_) => vec![],
+    }
+}
+
+async fn project_titles(http: &Client, ids: &[String]) -> HashMap<String, String> {
+    if ids.is_empty() {
+        return HashMap::new();
+    }
+    let r = http.get(format!("{API}/projects")).query(&[("ids", serde_json::to_string(ids).unwrap())]).send().await;
+    match r.map(check) {
+        Ok(Ok(r)) => {
+            let list: Vec<Project> = r.json().await.unwrap_or_default();
+            list.into_iter().map(|p| (p.id, p.title)).collect()
+        }
+        _ => HashMap::new(),
+    }
+}
+
+/// What installing `project` into one profile would do: chosen version, required mods
+/// (installed automatically), optional ones and conflicts with mods already in the profile.
+pub async fn plan(http: &Client, profile_dir: &Path, kind: &str, mc: &str, loader: &str, project: &str) -> AppResult<InstallPlan> {
+    let mut out = InstallPlan {
+        compatible: false,
+        already_installed: false,
+        version_id: None,
+        version_number: None,
+        required: vec![],
+        optional: vec![],
+        conflicts: vec![],
+    };
+    if kind == "mod" && (loader == "vanilla" || loader.is_empty()) {
+        return Ok(out);
+    }
+    let Some(v) = compatible_versions(http, project, kind, mc, loader).await?.into_iter().next() else {
+        return Ok(out);
+    };
+    let root_pid = v.project_id.clone();
+    out.compatible = true;
+    out.version_id = Some(v.id.clone());
+    out.version_number = Some(v.version_number.clone());
+
+    let installed = list_installed(http, profile_dir, mc, loader, false).await.unwrap_or_default();
+    let by_pid: HashMap<String, &InstalledFile> = installed.iter().filter_map(|f| f.project_id.clone().map(|p| (p, f))).collect();
+    out.already_installed = by_pid.contains_key(&root_pid);
+    if kind != "mod" {
+        return Ok(out);
+    }
+
+    // Walk required dependencies (like install() does), without downloading.
+    let mut required: Vec<String> = vec![];
+    let mut optional: Vec<String> = vec![];
+    let mut incompatible: Vec<String> = vec![];
+    let mut queue: Vec<Version> = vec![v];
+    let mut seen: HashSet<String> = HashSet::from([root_pid.clone()]);
+    let mut depth = 0;
+    while let Some(ver) = queue.pop() {
+        depth += 1;
+        if depth > 40 {
+            break;
+        }
+        for d in &ver.dependencies {
+            let pid = match (&d.project_id, &d.version_id) {
+                (Some(p), _) => p.clone(),
+                (None, Some(vid)) => match get_version(http, vid).await {
+                    Ok(dv) => dv.project_id,
+                    Err(_) => continue,
+                },
+                _ => continue,
+            };
+            match d.dependency_type.as_str() {
+                "required" => {
+                    if seen.insert(pid.clone()) {
+                        required.push(pid.clone());
+                        if !by_pid.contains_key(&pid) {
+                            if let Ok(Some(dv)) = compatible_versions(http, &pid, kind, mc, loader).await.map(|l| l.into_iter().next()) {
+                                queue.push(dv);
+                            }
+                        }
+                    }
+                }
+                "optional" if ver.project_id == root_pid => {
+                    if !optional.contains(&pid) && !seen.contains(&pid) {
+                        optional.push(pid);
+                    }
+                }
+                "incompatible" => incompatible.push(pid),
+                _ => {}
+            }
+        }
+    }
+
+    // Installed mods that say they do not work with the new one (or with one of its requirements).
+    let new_ids: HashSet<String> = std::iter::once(root_pid.clone()).chain(required.iter().cloned()).collect();
+    let inst_vids: Vec<String> = installed.iter().filter(|f| f.enabled).filter_map(|f| f.version_id.clone()).collect();
+    let mut reverse: Vec<(String, String)> = vec![]; // (installed pid, reason)
+    for chunk in inst_vids.chunks(100) {
+        for iv in get_versions(http, chunk).await {
+            if iv.dependencies.iter().any(|d| d.dependency_type == "incompatible" && d.project_id.as_ref().is_some_and(|p| new_ids.contains(p))) {
+                reverse.push((iv.project_id.clone(), "installed_says".into()));
+            }
+        }
+    }
+
+    let mut ids: Vec<String> = required.iter().chain(optional.iter()).chain(incompatible.iter()).cloned().collect();
+    ids.extend(reverse.iter().map(|r| r.0.clone()));
+    ids.sort();
+    ids.dedup();
+    let titles = project_titles(http, &ids).await;
+    let title = |pid: &str| -> String {
+        titles
+            .get(pid)
+            .cloned()
+            .or_else(|| by_pid.get(pid).and_then(|f| f.title.clone()))
+            .unwrap_or_else(|| pid.to_string())
+    };
+    out.required = required.iter().map(|p| PlanItem { project_id: p.clone(), title: title(p), installed: by_pid.contains_key(p) }).collect();
+    out.optional = optional.iter().map(|p| PlanItem { project_id: p.clone(), title: title(p), installed: by_pid.contains_key(p) }).collect();
+    for p in incompatible.iter().filter(|p| by_pid.get(p.as_str()).is_some_and(|f| f.enabled)) {
+        out.conflicts.push(PlanConflict {
+            project_id: p.clone(),
+            title: title(p),
+            file_name: by_pid.get(p.as_str()).map(|f| f.file_name.clone()),
+            reason: "new_says".into(),
+        });
+    }
+    for (p, reason) in reverse {
+        if out.conflicts.iter().any(|c| c.project_id == p) {
+            continue;
+        }
+        out.conflicts.push(PlanConflict {
+            project_id: p.clone(),
+            title: title(&p),
+            file_name: by_pid.get(p.as_str()).map(|f| f.file_name.clone()),
+            reason,
+        });
+    }
+    Ok(out)
+}
+
+// ------------------------------------------------------------ transfer between profiles
+
+#[derive(Serialize, Clone)]
+pub struct TransferItem {
+    pub file_name: String,
+    pub kind: String,
+    pub title: String,
+    pub icon_url: Option<String>,
+    pub project_id: Option<String>,
+    /// Version to install in the target profile.
+    pub version_id: Option<String>,
+    pub version_number: Option<String>,
+    /// "ok" (compatible version found) | "already" (target has it) | "copy" (not on Modrinth, same game
+    /// version and loader: the file is copied) | "none" (no version for the target) | "unknown" (not on Modrinth, different target)
+    pub status: String,
+}
+
+/// Which mods/packs of `from` can go to the target profile (one Modrinth request for all of them).
+pub async fn transfer_preview(
+    http: &Client,
+    from_dir: &Path,
+    from_mc: &str,
+    from_loader: &str,
+    to_dir: &Path,
+    to_mc: &str,
+    to_loader: &str,
+) -> AppResult<Vec<TransferItem>> {
+    let src = list_installed(http, from_dir, from_mc, from_loader, false).await?;
+    let dst = list_installed(http, to_dir, to_mc, to_loader, false).await.unwrap_or_default();
+    let dst_pids: HashSet<String> = dst.iter().filter_map(|f| f.project_id.clone()).collect();
+    let dst_names: HashSet<String> = dst.iter().map(|f| f.file_name.trim_end_matches(".disabled").to_string()).collect();
+    let same_target = from_mc == to_mc && compatible_loaders(from_loader) == compatible_loaders(to_loader);
+
+    // Latest version of every source file for the target game version, per kind.
+    let mut latest: HashMap<String, Version> = HashMap::new();
+    for kind in ["mod", "resourcepack", "shader"] {
+        let hashes: Vec<String> = src.iter().filter(|f| f.kind == kind && f.project_id.is_some()).map(|f| f.sha1.clone()).collect();
+        if hashes.is_empty() {
+            continue;
+        }
+        let mut body = json!({ "hashes": hashes, "algorithm": "sha1", "game_versions": [to_mc] });
+        if kind == "mod" {
+            let ls = compatible_loaders(to_loader);
+            if ls.is_empty() {
+                continue; // vanilla target: no mods
+            }
+            body["loaders"] = json!(ls);
+        }
+        if let Ok(r) = http.post(format!("{API}/version_files/update")).json(&body).send().await {
+            if let Ok(r) = check(r) {
+                let m: HashMap<String, Version> = r.json().await.unwrap_or_default();
+                latest.extend(m);
+            }
+        }
+    }
+
+    let mut out = vec![];
+    for f in src.into_iter().filter(|f| f.kind != "datapack") {
+        let title = f.title.clone().unwrap_or_else(|| f.file_name.trim_end_matches(".disabled").to_string());
+        let base = f.file_name.trim_end_matches(".disabled").to_string();
+        let mut item = TransferItem {
+            file_name: f.file_name.clone(),
+            kind: f.kind.clone(),
+            title,
+            icon_url: f.icon_url.clone(),
+            project_id: f.project_id.clone(),
+            version_id: None,
+            version_number: None,
+            status: "none".into(),
+        };
+        if f.project_id.as_ref().is_some_and(|p| dst_pids.contains(p)) || dst_names.contains(&base) {
+            item.status = "already".into();
+        } else if f.project_id.is_none() {
+            let vanilla_mod = f.kind == "mod" && compatible_loaders(to_loader).is_empty();
+            item.status = if same_target && !vanilla_mod { "copy".into() } else { "unknown".into() };
+        } else if let Some(v) = latest.get(&f.sha1) {
+            // The update route may answer with a version for another game version; double-check.
+            if v.game_versions.iter().any(|g| g == to_mc) {
+                item.version_id = Some(v.id.clone());
+                item.version_number = Some(v.version_number.clone());
+                item.status = "ok".into();
+            }
+        }
+        out.push(item);
+    }
+    out.sort_by_key(|i| match i.status.as_str() {
+        "ok" => 0,
+        "copy" => 1,
+        "already" => 3,
+        _ => 2,
+    });
+    Ok(out)
+}

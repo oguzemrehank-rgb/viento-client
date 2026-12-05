@@ -3,6 +3,7 @@
 mod accounts;
 mod auth;
 mod bridge;
+mod crash;
 mod curseforge;
 mod download;
 mod dpapi;
@@ -593,6 +594,56 @@ async fn mr_install(
     Ok(names)
 }
 
+#[derive(serde::Serialize)]
+struct ProfilePlan {
+    profile_id: String,
+    plan: Option<modrinth::InstallPlan>,
+    error: Option<String>,
+}
+
+/// Install preview for several profiles at once (mod page "add to profiles").
+#[tauri::command]
+async fn mr_plan(state: State<'_, AppState>, profile_ids: Vec<String>, project_id: String, kind: String) -> AppResult<Vec<ProfilePlan>> {
+    let mut jobs = vec![];
+    for id in profile_ids {
+        let (p, dir) = profile_and_dir(&state, &id).await?;
+        let http = state.http.clone();
+        let project = project_id.clone();
+        let kind = kind.clone();
+        jobs.push(async move {
+            match modrinth::plan(&http, &dir, &kind, &p.mc_version, &p.loader, &project).await {
+                Ok(plan) => ProfilePlan { profile_id: id, plan: Some(plan), error: None },
+                Err(e) => ProfilePlan { profile_id: id, plan: None, error: Some(e.to_string()) },
+            }
+        });
+    }
+    Ok(futures::future::join_all(jobs).await)
+}
+
+#[tauri::command]
+async fn transfer_preview(state: State<'_, AppState>, from_id: String, to_id: String) -> AppResult<Vec<modrinth::TransferItem>> {
+    let (from, from_dir) = profile_and_dir(&state, &from_id).await?;
+    let (to, to_dir) = profile_and_dir(&state, &to_id).await?;
+    modrinth::transfer_preview(&state.http, &from_dir, &from.mc_version, &from.loader, &to_dir, &to.mc_version, &to.loader).await
+}
+
+/// Copies a file that is not on Modrinth to another profile with the same game version and loader.
+#[tauri::command]
+async fn copy_content(state: State<'_, AppState>, from_id: String, to_id: String, kind: String, file_name: String) -> AppResult<String> {
+    let (_, from_dir) = profile_and_dir(&state, &from_id).await?;
+    let (_, to_dir) = profile_and_dir(&state, &to_id).await?;
+    let src = modrinth::resolve_file(&from_dir, &kind, &file_name)?;
+    let name = file_name.trim_end_matches(".disabled").to_string();
+    let dest_dir = to_dir.join(modrinth::folder_for(&kind));
+    std::fs::create_dir_all(&dest_dir).map_err(|e| AppError::Storage(e.to_string()))?;
+    let dest = dest_dir.join(&name);
+    if dest.exists() {
+        return Err(AppError::Other(format!("{name} already exists")));
+    }
+    std::fs::copy(&src, &dest).map_err(|e| AppError::Storage(e.to_string()))?;
+    Ok(name)
+}
+
 #[tauri::command]
 async fn list_content(
     state: State<'_, AppState>,
@@ -681,6 +732,69 @@ async fn latest_crash_report(state: State<'_, AppState>, profile_id: String, sin
         modified,
         summary: summary.join("\n"),
     }))
+}
+
+/// Crash assistant: problems found after a game exit (or for a chosen crash report).
+#[tauri::command]
+async fn analyze_crash(
+    state: State<'_, AppState>,
+    profile_id: String,
+    since: u64,
+    exit_code: Option<i32>,
+    file: Option<String>,
+) -> AppResult<crash::Analysis> {
+    let (p, dir) = profile_and_dir(&state, &profile_id).await?;
+    let ram = p.ram_mb.unwrap_or(state.settings.lock().await.ram_mb);
+    let chosen = match file {
+        Some(f) => {
+            let path = dir.join("crash-reports").join(&f);
+            if f.contains("..") || f.contains(['/', '\\']) || !path.is_file() {
+                return Err(AppError::Other("crash report not found".into()));
+            }
+            Some(path)
+        }
+        None => None,
+    };
+    tokio::task::spawn_blocking(move || crash::analyze(&dir, since, exit_code, ram, chosen.as_deref()))
+        .await
+        .map_err(|e| AppError::Other(e.to_string()))
+}
+
+#[tauri::command]
+async fn list_crash_reports(state: State<'_, AppState>, profile_id: String) -> AppResult<Vec<crash::FileRef>> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    Ok(crash::list_reports(&dir))
+}
+
+/// Applies a crash assistant fix: "disable" (mod file), "reset_config" (config path), "ram" (MB).
+/// ("install" goes through mr_install from the UI.)
+#[tauri::command]
+async fn crash_fix(state: State<'_, AppState>, profile_id: String, kind: String, arg: String) -> AppResult<String> {
+    let (p, dir) = profile_and_dir(&state, &profile_id).await?;
+    match kind.as_str() {
+        "disable" => {
+            modrinth::set_enabled(&dir, "mod", &arg, false)?;
+            Ok(arg)
+        }
+        "reset_config" => crash::reset_config(&dir, &arg).map_err(AppError::Other),
+        "ram" => {
+            let mb: u32 = arg.parse().map_err(|_| AppError::Other("bad RAM value".into()))?;
+            let _g = state.profiles_lock.lock().await;
+            state.profiles().await.update(
+                &p.id,
+                profiles::ProfileInput {
+                    name: p.name.clone(),
+                    mc_version: p.mc_version.clone(),
+                    loader: p.loader.clone(),
+                    loader_version: p.loader_version.clone(),
+                    ram_mb: Some(mb.clamp(1024, 32768)),
+                    color: p.color.clone(),
+                },
+            )?;
+            Ok(mb.to_string())
+        }
+        _ => Err(AppError::Other(format!("unknown fix {kind}"))),
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -1267,6 +1381,64 @@ fn selftest_modrinth(app: tauri::AppHandle) {
     });
 }
 
+/// Dev-only: install plan (deps/conflicts), transfer preview and crash analysis in throwaway folders.
+#[cfg(debug_assertions)]
+fn selftest_plan(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let root = state.layout().await.root.join("selftest-plan");
+        let _ = std::fs::remove_dir_all(&root);
+        let a = root.join("a");
+        let b = root.join("b");
+        let r: AppResult<()> = async {
+            modrinth::install(&app, &state.http, &a, "mod", "1.21.4", "fabric", "mOgUt4GM", None).await?;
+            let p = modrinth::plan(&state.http, &a, "mod", "1.21.4", "fabric", "mOgUt4GM").await?;
+            println!("plan modmenu: compatible={} already={}", p.compatible, p.already_installed);
+            let p = modrinth::plan(&state.http, &a, "mod", "1.21.4", "fabric", "sodium-extra").await?;
+            println!(
+                "plan sodium-extra: {:?} required={:?} optional={:?} conflicts={:?}",
+                p.version_number,
+                p.required.iter().map(|r| format!("{}{}", r.title, if r.installed { "(have)" } else { "" })).collect::<Vec<_>>(),
+                p.optional.iter().map(|r| r.title.clone()).collect::<Vec<_>>(),
+                p.conflicts.iter().map(|c| c.title.clone()).collect::<Vec<_>>()
+            );
+            let p = modrinth::plan(&state.http, &a, "mod", "1.21.4", "vanilla", "mOgUt4GM").await?;
+            println!("plan on vanilla: compatible={}", p.compatible);
+            std::fs::create_dir_all(&b).ok();
+            std::fs::write(a.join("mods").join("local-test.jar"), b"not a real jar").ok();
+            for (mc, loader) in [("1.21.1", "fabric"), ("1.21.4", "fabric"), ("1.21.4", "vanilla")] {
+                let t = modrinth::transfer_preview(&state.http, &a, "1.21.4", "fabric", &b, mc, loader).await?;
+                println!("transfer -> {mc} {loader}: {:?}", t.iter().map(|i| format!("{}={}", i.title, i.status)).collect::<Vec<_>>());
+            }
+            std::fs::create_dir_all(a.join("crash-reports")).ok();
+            std::fs::write(
+                a.join("crash-reports").join("crash-test.txt"),
+                "Description: test
+
+- Mod 'Mod Menu' (modmenu) 13.0.0 requires version 0.110.0 or later of 'Fabric API' (fabric-api), which is missing!
+java.lang.OutOfMemoryError: Java heap space
+",
+            )
+            .ok();
+            let an = crash::analyze(&a, 0, Some(1), 4096, None);
+            println!(
+                "crash: crashed={} files={} problems={:?}",
+                an.crashed,
+                an.files.len(),
+                an.problems.iter().map(|p| format!("{}:{:?}", p.id, p.actions.iter().map(|x| format!("{}={}", x.kind, x.arg)).collect::<Vec<_>>())).collect::<Vec<_>>()
+            );
+            Ok(())
+        }
+        .await;
+        match r {
+            Ok(()) => println!("SELFTEST PLAN OK"),
+            Err(e) => println!("SELFTEST PLAN FAILED: {e}"),
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        app.exit(0);
+    });
+}
+
 /// Dev-only: share code round trip + version policy checks.
 #[cfg(debug_assertions)]
 fn selftest_share(app: tauri::AppHandle) {
@@ -1506,7 +1678,7 @@ pub fn run() {
             // The window starts hidden (no white flash). Self-tests keep it hidden so
             // they never steal focus from other apps.
             let headless = cfg!(debug_assertions)
-                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE", "VIENTO_SELFTEST_BRIDGE", "VIENTO_SELFTEST_RPC"]
+                && ["VIENTO_SELFTEST_INSTALL", "VIENTO_SELFTEST_MODRINTH", "VIENTO_SELFTEST_MODPACK", "VIENTO_SELFTEST_PERF", "VIENTO_SELFTEST_SHARE", "VIENTO_SELFTEST_BRIDGE", "VIENTO_SELFTEST_RPC", "VIENTO_SELFTEST_PLAN"]
                     .iter()
                     .any(|k| std::env::var(k).is_ok());
             #[cfg(debug_assertions)]
@@ -1542,6 +1714,10 @@ pub fn run() {
             #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_MODPACK").is_ok() {
                 selftest_modpack(app.handle().clone());
+            }
+            #[cfg(debug_assertions)]
+            if std::env::var("VIENTO_SELFTEST_PLAN").is_ok() {
+                selftest_plan(app.handle().clone());
             }
             #[cfg(debug_assertions)]
             if std::env::var("VIENTO_SELFTEST_MODRINTH").is_ok() {
@@ -1626,6 +1802,12 @@ pub fn run() {
             remove_content,
             update_content,
             latest_crash_report,
+            analyze_crash,
+            list_crash_reports,
+            crash_fix,
+            mr_plan,
+            transfer_preview,
+            copy_content,
             open_path,
             mr_search_modpacks,
             mr_install_modpack,

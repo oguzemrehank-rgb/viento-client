@@ -72,11 +72,11 @@ Kopyalayarak (orijinale dokunmadan) yeni Viento profili olusturur: surum, yukley
 
 ## Asama 11+ - Kullanici istek listesi (2026-12-05)
 Istemci tarafi (sunucu gerekmez):
-- [ ] PrtScn: oyun odak kaybedince ESC menusu acilmasin (pauseOnLostFocus kapali); F2'ye basinca sohbette uyari + [Panoya kopyala] [Kaydet] secenegi.
-- [ ] HUD: yerel saat (var), kronometre (var), geri sayim zamanlayicisi (yeni).
-- [ ] Crash Assistant benzeri: cokme raporunu launcher'da ac, bilinen hatalari tani, cozum oner (eksik bagimlilik, yanlis Java, cakisan mod, RAM).
-- [ ] Mod sayfasindan birden fazla profile ekleme; uyumlu surumleri gosterme; gerekli modlari otomatik kurma; cakisan modlari (incompatible) gosterme.
-- [ ] Profiller arasi mod aktarma (sadece hedef surumde uyumlu surumu olanlar).
+- [x] PrtScn: Win ekran alintisi (PrtScn / Win+Shift+S) odagi alinca ESC menusu acilmiyor (HUD modulu 'PrtScn Fix', GetAsyncKeyState); F2 -> sohbette [Kopyala] [Kaydet] [Ikisi de] (HUD modulu 'F2: Copy or Save'). 2026-12-05, oyunda test edilmedi.
+- [x] HUD: yerel saat (var), kronometre (tus/komutla baslat-duraklat-sifirla), geri sayim 'Timer' (/viento timer 5m, zil sesi). 2026-12-05.
+- [x] Crash Assistant (crash.rs + CrashAssistant.tsx): crash report + latest.log + hs_err, 16 kural, tek tikla cozum (mod kur/kapat, RAM, bozuk config sifirla, surucu sayfasi). Cokunce otomatik acilir; profil sayfasinda da var. 2026-12-05.
+- [x] Mod sayfasi 'Profillere ekle' (AddToProfiles.tsx + modrinth::plan): profil basina surum, otomatik gereksinimler, istege bagli, cakismalar (+ cakisani kapat). 2026-12-05.
+- [x] Profiller arasi mod aktarma (TransferMods.tsx + modrinth::transfer_preview, tek /version_files/update istegi; Modrinth disi dosya ayni surumde kopyalanir). 2026-12-05.
 - [ ] Oyun icinde Microsoft hesaplari arasi hizli gecis (sadece sahip olunan hesaplar). OFFLINE hesap secenegi YAPILMAZ.
 Sunucu gerekir (once barindirma karari):
 - [ ] Sosyal: arkadas ekleme, mesajlasma, takimlar (Discord DM grubu mantigi), takim arkadasinin yeri/mesafe/can/ekipman gosterimi (istege bagli). Sesli sohbet = Simple Voice Chat (sunucu eklentisi gerekir).
