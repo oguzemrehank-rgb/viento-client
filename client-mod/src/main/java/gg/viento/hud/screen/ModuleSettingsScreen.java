@@ -22,6 +22,11 @@ public class ModuleSettingsScreen extends Screen {
         return Text.translatable(key).append(": ").append(Text.translatable(v ? "viento-hud.on" : "viento-hud.off"));
     }
 
+    private Text zoneText() {
+        return Text.translatable("viento-hud.set.zone").append(": ")
+                .append(m.zone.isEmpty() ? Text.translatable("viento-hud.set.zone.local") : Text.literal(gg.viento.hud.Zones.city(m.zone)));
+    }
+
     @Override
     protected void init() {
         int cx = width / 2 - 100;
@@ -48,8 +53,16 @@ public class ModuleSettingsScreen extends Screen {
                 .dimensions(cx, y + 120, 40, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("+"), b -> m.scale = Math.min(2.0f, Math.round((m.scale + 0.1f) * 10) / 10f))
                 .dimensions(cx + 160, y + 120, 40, 20).build());
+        int doneY = y + 150;
+        if (m.zone != null) {
+            addDrawableChild(ButtonWidget.builder(zoneText(), b -> {
+                m.zone = gg.viento.hud.Zones.next(m.zone);
+                b.setMessage(zoneText());
+            }).dimensions(cx, y + 146, 200, 20).build());
+            doneY = y + 172;
+        }
         addDrawableChild(ButtonWidget.builder(Text.translatable("viento-hud.set.done"), b -> close())
-                .dimensions(cx, y + 150, 200, 20).build());
+                .dimensions(cx, doneY, 200, 20).build());
     }
 
     @Override
@@ -65,7 +78,7 @@ public class ModuleSettingsScreen extends Screen {
         if (m.hasHud() && client != null && client.player != null) {
             int ox = m.x, oy = m.y;
             m.x = cx - 40;
-            m.y = y + 176;
+            m.y = y + (m.zone != null ? 198 : 176);
             m.renderScaled(ctx, client);
             m.x = ox;
             m.y = oy;

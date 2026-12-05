@@ -33,6 +33,8 @@ public abstract class HudModule {
     public boolean chroma = false;
     /** 0.5 .. 2.0 */
     public float scale = 1.0f;
+    /** Time zone for clock modules ("" = local), null = module has no zone setting. */
+    public String zone = null;
 
     public static final int[] COLORS = {
         0xFFE6EDF3, 0xFF3EC5E8, 0xFF7C8CFF, 0xFF3DDC97, 0xFFF5B546, 0xFFFF6B8B, 0xFFB57CFF, 0xFFFFFFFF

@@ -83,7 +83,7 @@ public final class Shots {
                     .append(" ")
                     .append(button("viento-hud.shot.save", "viento shot save", ChatFormatting.YELLOW))
                     .append(" ")
-                    .append(button("viento-hud.shot.both", "viento shot both", ChatFormatting.GOLD));
+                    .append(button("viento-hud.shot.folder", "viento shot folder", ChatFormatting.GOLD));
             chat(mc, msg);
             chat(mc, Component.translatable("viento-hud.shot.tip").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
         }));
@@ -100,8 +100,9 @@ public final class Shots {
         if (pending == null) return Component.translatable("viento-hud.shot.none").withStyle(ChatFormatting.RED);
         NativeImage img = pending;
         pending = null;
-        boolean save = action.equals("save") || action.equals("both");
-        boolean copy = action.equals("copy") || action.equals("both");
+        boolean folder = action.equals("folder");
+        boolean save = action.equals("save") || folder;
+        boolean copy = action.equals("copy");
         Util.ioPool().execute(() -> {
             try (img) {
                 File dir = new File(mc.gameDirectory, "screenshots");
@@ -117,13 +118,15 @@ public final class Shots {
                 img.writeToFile(target);
                 if (copy) copyToClipboard(target);
                 if (!save) target.delete();
+                if (folder) showInFolder(target);
                 File shown = target;
                 mc.execute(() -> {
                     MutableComponent t = Component.literal("[Viento] ").withStyle(ChatFormatting.AQUA);
                     if (copy) t.append(Component.translatable("viento-hud.shot.copied").withStyle(ChatFormatting.GREEN)).append(" ");
                     if (save) t.append(Component.translatable("viento-hud.shot.saved").withStyle(ChatFormatting.WHITE)).append(" ")
                             .append(Component.literal(shown.getName()).withStyle(s -> s.withUnderlined(true)
-                                    .withClickEvent(new ClickEvent.OpenFile(shown.getAbsolutePath()))));
+                                    .withClickEvent(new ClickEvent.OpenFile(shown.getAbsolutePath()))))
+                            .append(" ").append(button("viento-hud.shot.folder", "viento shot open " + shown.getName(), ChatFormatting.GOLD));
                     chat(mc, t);
                 });
             } catch (Exception e) {
@@ -132,6 +135,33 @@ public final class Shots {
             }
         });
         return null;
+    }
+
+    /** Opens Explorer with the file selected (other systems: the folder). */
+    static void showInFolder(File f) {
+        try {
+            if (windows) new ProcessBuilder("explorer.exe", "/select,", f.getAbsolutePath()).start();
+            else openDir(f.getParentFile());
+        } catch (Exception e) {
+            VientoHud.LOG.warn("Could not open folder", e);
+        }
+    }
+
+    private static void openDir(File dir) throws Exception {
+        String os = System.getProperty("os.name", "").toLowerCase();
+        new ProcessBuilder(os.contains("win") ? "explorer.exe" : os.contains("mac") ? "open" : "xdg-open", dir.getAbsolutePath()).start();
+    }
+
+    /** "/viento shot open <name>": show an already saved shot. */
+    public static void open(Minecraft mc, String name) {
+        File dir = new File(mc.gameDirectory, "screenshots");
+        File f = new File(dir, new File(name).getName());
+        try {
+            if (f.exists()) showInFolder(f);
+            else openDir(dir);
+        } catch (Exception e) {
+            VientoHud.LOG.warn("Could not open folder", e);
+        }
     }
 
     private static File uniqueName(File dir) {

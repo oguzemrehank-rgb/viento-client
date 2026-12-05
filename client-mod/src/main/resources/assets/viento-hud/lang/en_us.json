@@ -93,11 +93,14 @@
   "viento-hud.shot.copy.hover": "Copy the picture to the clipboard (no file is saved)",
   "viento-hud.shot.save": "Save",
   "viento-hud.shot.save.hover": "Save to the screenshots folder",
-  "viento-hud.shot.both": "Both",
-  "viento-hud.shot.both.hover": "Copy to the clipboard and save",
   "viento-hud.shot.tip": "Tip: PrtScn lets you select an area and copies it to the clipboard. Open chat (T) to click the buttons.",
   "viento-hud.shot.none": "No screenshot waiting. Press F2 first.",
   "viento-hud.shot.copied": "Copied to the clipboard.",
   "viento-hud.shot.saved": "Saved:",
-  "viento-hud.shot.failed": "Screenshot failed: %s"
+  "viento-hud.shot.failed": "Screenshot failed: %s",
+  "viento-hud.shot.folder": "Show in folder",
+  "viento-hud.shot.folder.hover": "Save and open the screenshots folder",
+  "viento-hud.set.zone": "Time zone",
+  "viento-hud.set.zone.local": "This PC",
+  "module.viento-hud.clock2": "World clock"
 }

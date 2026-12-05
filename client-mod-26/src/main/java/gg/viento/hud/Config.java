@@ -48,6 +48,7 @@ public final class Config {
                 if (o.has("shadow")) m.shadow = o.get("shadow").getAsBoolean();
                 if (o.has("brackets")) m.brackets = o.get("brackets").getAsBoolean();
                 if (o.has("chroma")) m.chroma = o.get("chroma").getAsBoolean();
+                if (o.has("zone") && m.zone != null) m.zone = o.get("zone").getAsString();
                 if (o.has("scale")) m.scale = Math.max(0.5f, Math.min(2f, o.get("scale").getAsFloat()));
             }
         } catch (Exception e) {
@@ -68,6 +69,7 @@ public final class Config {
             o.addProperty("brackets", m.brackets);
             o.addProperty("chroma", m.chroma);
             o.addProperty("scale", m.scale);
+            if (m.zone != null) o.addProperty("zone", m.zone);
             root.add(m.id, o);
         }
         root.add("_menu", gg.viento.hud.screen.MenuStyle.write());

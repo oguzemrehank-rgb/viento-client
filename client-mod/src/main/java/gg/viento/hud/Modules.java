@@ -1,7 +1,5 @@
 package gg.viento.hud;
 
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -86,7 +84,8 @@ public final class Modules {
         ALL.add(COMBO.normal());
         ALL.add(REACH.normal().restricted());
         ALL.add(new Speed().normal());
-        ALL.add(new Clock().normal());
+        ALL.add(new Clock("clock", 120, 52, ""));
+        ALL.add(new Clock("clock2", 120, 36, "Europe/Amsterdam"));
         ALL.add(new DayCounter().normal());
         ALL.add(new ItemCounter().normal());
         ALL.add(new LightLevel().normal());
@@ -355,12 +354,15 @@ public final class Modules {
         }
     }
 
+    /** Real-time clock; zone "" = this PC, otherwise e.g. Europe/Amsterdam (right-click in the menu to change). */
     static final class Clock extends HudModule {
-        private static final DateTimeFormatter F = DateTimeFormatter.ofPattern("HH:mm");
-        Clock() { super("clock", "hud", false, 120, 52); }
+        Clock(String id, int x, int y, String zone) {
+            super(id, "hud", false, x, y);
+            this.zone = zone;
+        }
         public String icon() { return "12:00"; }
         public void render(DrawContext ctx, MinecraftClient mc) {
-            box(ctx, tr(mc), LocalTime.now().format(F));
+            box(ctx, tr(mc), Zones.now(zone));
         }
     }
 

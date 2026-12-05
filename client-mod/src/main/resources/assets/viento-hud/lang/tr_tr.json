@@ -93,11 +93,14 @@
   "viento-hud.shot.copy.hover": "Resmi panoya kopyala (dosya kaydedilmez)",
   "viento-hud.shot.save": "Kaydet",
   "viento-hud.shot.save.hover": "screenshots klasörüne kaydet",
-  "viento-hud.shot.both": "İkisi de",
-  "viento-hud.shot.both.hover": "Panoya kopyala ve kaydet",
   "viento-hud.shot.tip": "İpucu: PrtScn ile istediğin alanı seçip panoya kopyalayabilirsin. Düğmelere tıklamak için sohbeti aç (T).",
   "viento-hud.shot.none": "Bekleyen ekran görüntüsü yok. Önce F2'ye bas.",
   "viento-hud.shot.copied": "Panoya kopyalandı.",
   "viento-hud.shot.saved": "Kaydedildi:",
-  "viento-hud.shot.failed": "Ekran görüntüsü alınamadı: %s"
+  "viento-hud.shot.failed": "Ekran görüntüsü alınamadı: %s",
+  "viento-hud.shot.folder": "Klasörde göster",
+  "viento-hud.shot.folder.hover": "Kaydet ve ekran görüntüsü klasörünü aç",
+  "viento-hud.set.zone": "Saat dilimi",
+  "viento-hud.set.zone.local": "Bu bilgisayar",
+  "module.viento-hud.clock2": "Dünya saati"
 }
