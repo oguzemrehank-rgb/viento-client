@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowUpCircle, Check, Download, ExternalLink, FilePlus2,
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { VisualSuggestions } from "../components/VisualSuggestions";
+import { VientoShaderCard } from "../components/VientoShaderCard";
 import { ModDetail } from "../components/ModDetail";
 import { tr } from "../i18n/tr";
 import { isTauri } from "../lib/accounts";
@@ -469,6 +470,9 @@ export function ModsPage() {
             ["fabric", "quilt", "neoforge"].includes(selected?.loader ?? "") && (
               <VisualSuggestions profileId={profileId} installedIds={installedProjects} onInstalled={() => loadInstalled(false)} />
             )}
+          {tab === "discover" && kind === "shader" && query === "" && profileId && selected && (
+            <VientoShaderCard profileId={profileId} loader={selected.loader} onInstalled={() => loadInstalled(false)} />
+          )}
           {source === "curseforge" && !cfReady && <p className="mt-3 text-xs text-warn">{tr.mods.curseforgePending}</p>}
           {manual.length > 0 && (
             <div className="mt-3 rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs text-warn space-y-1">

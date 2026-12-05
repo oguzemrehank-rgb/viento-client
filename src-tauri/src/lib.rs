@@ -27,6 +27,7 @@ mod share;
 mod skins;
 mod profiles;
 mod settings;
+mod shaders;
 mod worlds;
 
 use accounts::{AccountView, Store};
@@ -761,6 +762,36 @@ async fn analyze_crash(
         .map_err(|e| AppError::Other(e.to_string()))
 }
 
+#[tauri::command]
+async fn viento_shader_status(state: State<'_, AppState>, profile_id: String) -> AppResult<shaders::Status> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    Ok(shaders::status(&dir))
+}
+
+/// Installs Iris (with Sodium) if missing, then Viento Shader (Photon, renamed) and turns it on.
+#[tauri::command]
+async fn install_viento_shader(app: tauri::AppHandle, state: State<'_, AppState>, profile_id: String, activate: bool) -> AppResult<String> {
+    let (p, dir) = profile_and_dir(&state, &profile_id).await?;
+    if !matches!(p.loader.as_str(), "fabric" | "quilt" | "neoforge") {
+        return Err(AppError::Other("shaders need Iris: use a Fabric, Quilt or NeoForge profile".into()));
+    }
+    let have_iris = modrinth::list_installed(&state.http, &dir, &p.mc_version, &p.loader, false)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .any(|f| f.project_id.as_deref() == Some("YL57xq9U"));
+    if !have_iris {
+        modrinth::install(&app, &state.http, &dir, "mod", &p.mc_version, &p.loader, "iris", None).await?;
+    }
+    shaders::install(&state.http, &dir, &p.mc_version, activate).await
+}
+
+#[tauri::command]
+async fn activate_viento_shader(state: State<'_, AppState>, profile_id: String) -> AppResult<()> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    shaders::activate(&dir)
+}
+
 /// Mods added / removed / updated since the last launch that did not crash.
 #[tauri::command]
 async fn modlist_changes(state: State<'_, AppState>, profile_id: String) -> AppResult<Option<modlist::SinceOk>> {
@@ -1421,6 +1452,8 @@ fn selftest_plan(app: tauri::AppHandle) {
                 p.optional.iter().map(|r| r.title.clone()).collect::<Vec<_>>(),
                 p.conflicts.iter().map(|c| c.title.clone()).collect::<Vec<_>>()
             );
+            let v = shaders::install(&state.http, &a, "1.21.4", true).await?;
+            println!("viento shader from photon {v}: active={}", shaders::status(&a).active);
             let p = modrinth::plan(&state.http, &a, "mod", "1.21.4", "vanilla", "mOgUt4GM").await?;
             println!("plan on vanilla: compatible={}", p.compatible);
             std::fs::create_dir_all(&b).ok();
@@ -1823,6 +1856,9 @@ pub fn run() {
             latest_crash_report,
             analyze_crash,
             modlist_changes,
+            viento_shader_status,
+            install_viento_shader,
+            activate_viento_shader,
             modlist_history,
             list_crash_reports,
             crash_fix,

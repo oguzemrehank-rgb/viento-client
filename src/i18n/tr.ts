@@ -449,6 +449,15 @@ const trStrings = {
     done: "Aktarıldı: {n}. Hata: {f}.",
     empty: "Bu profilde aktarılacak mod veya paket yok.",
   },
+  vientoShader: {
+    desc: "Viento'nun varsayılan shader'ı: gerçekçi ışık, gölge, su ve bulutlar. Tek tıkla Iris ile birlikte kurulur ve açılır.",
+    needLoader: "Shader için Fabric, Quilt veya NeoForge profili gerekir.",
+    credit: "Temeli:",
+    install: "Kur ve aç",
+    installing: "Kuruluyor...",
+    activate: "Aç",
+    active: "Açık",
+  },
   crash: {
     title: "Çökme Asistanı",
     subtitle: "Oyunun neden kapandığını inceledim. Bulduklarım ve önerdiğim çözümler:",

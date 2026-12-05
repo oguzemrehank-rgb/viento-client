@@ -449,6 +449,15 @@ export const en: Strings = {
     done: "Transferred: {n}. Failed: {f}.",
     empty: "This profile has no mods or packs to transfer.",
   },
+  vientoShader: {
+    desc: "Viento's default shader: realistic light, shadows, water and clouds. One click installs it with Iris and turns it on.",
+    needLoader: "Shaders need a Fabric, Quilt or NeoForge profile.",
+    credit: "Based on",
+    install: "Install and enable",
+    installing: "Installing...",
+    activate: "Enable",
+    active: "Enabled",
+  },
   crash: {
     changes: {
       title: "Mod list changes",

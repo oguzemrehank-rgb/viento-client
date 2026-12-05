@@ -68,3 +68,7 @@ Microsoft hesabiyla giris, profil yonetimi ve Modrinth/CurseForge'dan launcher i
 Geliştirici: Yokedicibler - vientoclient@gmail.com
 
 RESMİ BİR MINECRAFT ÜRÜNÜ DEĞİLDİR. MOJANG VEYA MICROSOFT TARAFINDAN ONAYLANMAMIŞTIR VE MOJANG VEYA MICROSOFT İLE İLİŞKİLİ DEĞİLDİR.
+
+## Credits / Emeği geçenler
+- **Viento Shader** is [Photon Shaders](https://github.com/sixthsurge/photon) by SixthSurge (Benjamin Stott), renamed for Viento Client under the Photon Shaders License Agreement. The launcher downloads the official file from Modrinth on your PC, checks its hash, renames it and keeps the original `LICENSE` inside. Not sold.
+- **Viento Shader**, SixthSurge'ün [Photon Shaders](https://github.com/sixthsurge/photon) paketidir; Photon lisansına uygun olarak Viento Client için yeniden adlandırılmıştır. Dosya senin bilgisayarında resmi Modrinth kaynağından indirilir, doğrulanır ve içindeki orijinal `LICENSE` korunur. Satılmaz.
