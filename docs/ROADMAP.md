@@ -69,3 +69,18 @@ Kopyalayarak (orijinale dokunmadan) yeni Viento profili olusturur: surum, yukley
 ## Kucuk istekler (2026-11-30)
 - Motion blur: kendi shader'imizi yazmak yerine Modrinth'teki hazir modlar (Natural Motion Blur LGPL-3.0, PolyBlur) "Onerilen gorsel modlar" olarak tek tikla sunulur. YAPILDI 2026-12-01 (Mods sayfasi: motion blur, Iris, Continuity, LambDynamicLights, ETF+EMF+CIT, 3D Skin Layers, Particle Rain).
 - HUD menusu: gorunum (cam/seffaf/koyu), ton, boyut secenekleri + Discord destek dugmesi YAPILDI (26.3).
+
+## Asama 11+ - Kullanici istek listesi (2026-12-05)
+Istemci tarafi (sunucu gerekmez):
+- [ ] PrtScn: oyun odak kaybedince ESC menusu acilmasin (pauseOnLostFocus kapali); F2'ye basinca sohbette uyari + [Panoya kopyala] [Kaydet] secenegi.
+- [ ] HUD: yerel saat (var), kronometre (var), geri sayim zamanlayicisi (yeni).
+- [ ] Crash Assistant benzeri: cokme raporunu launcher'da ac, bilinen hatalari tani, cozum oner (eksik bagimlilik, yanlis Java, cakisan mod, RAM).
+- [ ] Mod sayfasindan birden fazla profile ekleme; uyumlu surumleri gosterme; gerekli modlari otomatik kurma; cakisan modlari (incompatible) gosterme.
+- [ ] Profiller arasi mod aktarma (sadece hedef surumde uyumlu surumu olanlar).
+- [ ] Oyun icinde Microsoft hesaplari arasi hizli gecis (sadece sahip olunan hesaplar). OFFLINE hesap secenegi YAPILMAZ.
+Sunucu gerekir (once barindirma karari):
+- [ ] Sosyal: arkadas ekleme, mesajlasma, takimlar (Discord DM grubu mantigi), takim arkadasinin yeri/mesafe/can/ekipman gosterimi (istege bagli). Sesli sohbet = Simple Voice Chat (sunucu eklentisi gerekir).
+- [ ] Bug/oneri raporu: ESC menusunden ekran goruntusu (secili alan) veya 5-10 sn klip + metin -> bize.
+- [ ] Steam benzeri: mod puan/yorum + rehberler (# ile basliklar), dev rolleri.
+- [ ] /adminpanel: sadece secilen hesaplara ozel ozellikler (sunucu tarafli yetki).
+- [ ] CurseForge API anahtari gelince CurseForge'u ac.
