@@ -15,6 +15,7 @@ mod hud;
 mod importer;
 mod launch;
 mod loaders;
+mod modlist;
 mod modpack;
 mod modrinth;
 mod mojang;
@@ -760,6 +761,19 @@ async fn analyze_crash(
         .map_err(|e| AppError::Other(e.to_string()))
 }
 
+/// Mods added / removed / updated since the last launch that did not crash.
+#[tauri::command]
+async fn modlist_changes(state: State<'_, AppState>, profile_id: String) -> AppResult<Option<modlist::SinceOk>> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    tokio::task::spawn_blocking(move || modlist::since_last_ok(&dir)).await.map_err(|e| AppError::Other(e.to_string()))
+}
+
+#[tauri::command]
+async fn modlist_history(state: State<'_, AppState>, profile_id: String) -> AppResult<Vec<modlist::HistoryItem>> {
+    let (_, dir) = profile_and_dir(&state, &profile_id).await?;
+    tokio::task::spawn_blocking(move || modlist::history(&dir)).await.map_err(|e| AppError::Other(e.to_string()))
+}
+
 #[tauri::command]
 async fn list_crash_reports(state: State<'_, AppState>, profile_id: String) -> AppResult<Vec<crash::FileRef>> {
     let (_, dir) = profile_and_dir(&state, &profile_id).await?;
@@ -1283,7 +1297,12 @@ async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: Stri
         server,
     };
     let (java, args, cwd) = launch::build_command(&layout, &installed, &player, &opts)?;
-    let pid = launch::spawn(app, java, args, cwd)?;
+    let hist_dir = state.profiles().await.dir(&p.id);
+    {
+        let d = hist_dir.clone();
+        let _ = tokio::task::spawn_blocking(move || modlist::record_launch(&d)).await;
+    }
+    let pid = launch::spawn(app, java, args, cwd, Some(hist_dir))?;
     rpc::send(rpc::Msg::Playing { mc: p.mc_version.clone(), loader: p.loader.clone(), profile: p.name.clone() });
     let _g = state.profiles_lock.lock().await;
     state.profiles().await.touch_played(&p.id)?;
@@ -1803,6 +1822,8 @@ pub fn run() {
             update_content,
             latest_crash_report,
             analyze_crash,
+            modlist_changes,
+            modlist_history,
             list_crash_reports,
             crash_fix,
             mr_plan,

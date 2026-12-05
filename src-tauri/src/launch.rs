@@ -152,7 +152,8 @@ pub fn build_command(
 }
 
 /// Starts the game and streams its log to the UI ("game-log" / "game-exit" events).
-pub fn spawn(app: AppHandle, java: PathBuf, args: Vec<String>, cwd: PathBuf) -> AppResult<u32> {
+/// `profile_dir`: mod list history gets the exit result (crate::modlist).
+pub fn spawn(app: AppHandle, java: PathBuf, args: Vec<String>, cwd: PathBuf, profile_dir: Option<PathBuf>) -> AppResult<u32> {
     let mut cmd = Command::new(&java);
     cmd.args(&args).current_dir(&cwd).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
@@ -182,6 +183,9 @@ pub fn spawn(app: AppHandle, java: PathBuf, args: Vec<String>, cwd: PathBuf) -> 
     }
     tauri::async_runtime::spawn(async move {
         let code = child.wait().await.ok().and_then(|s| s.code()).unwrap_or(-1);
+        if let Some(d) = profile_dir {
+            let _ = tokio::task::spawn_blocking(move || crate::modlist::record_exit(&d, code)).await;
+        }
         let _ = app.emit("game-exit", code);
         crate::rpc::send(crate::rpc::Msg::Idle);
     });

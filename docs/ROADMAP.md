@@ -80,7 +80,7 @@ Istemci tarafi (sunucu gerekmez):
 - [ ] Oyun icinde Microsoft hesaplari arasi hizli gecis (sadece sahip olunan hesaplar). OFFLINE hesap secenegi YAPILMAZ.
 Sunucu gerekir (once barindirma karari):
 - [ ] Sosyal: arkadas ekleme, mesajlasma, takimlar (Discord DM grubu mantigi), takim arkadasinin yeri/mesafe/can/ekipman gosterimi (istege bagli). Sesli sohbet = Simple Voice Chat (sunucu eklentisi gerekir).
-- [ ] Bug/oneri raporu: ESC menusunden ekran goruntusu (secili alan) veya 5-10 sn klip + metin -> bize.
+- [ ] Bug/oneri raporu: ESC menusunden ekran goruntusu (secili alan) veya 5-10 sn klip + metin -> bize. Kullanici karari: ekran goruntusu ve klip en fazla 480p (yuk ve depolama az olsun).
 - [ ] Steam benzeri: mod puan/yorum + rehberler (# ile basliklar), dev rolleri.
 - [ ] /adminpanel: sadece secilen hesaplara ozel ozellikler (sunucu tarafli yetki).
 - [ ] CurseForge API anahtari gelince CurseForge'u ac.
