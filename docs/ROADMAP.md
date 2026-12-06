@@ -79,8 +79,8 @@ Istemci tarafi (sunucu gerekmez):
 - [x] Profiller arasi mod aktarma (TransferMods.tsx + modrinth::transfer_preview, tek /version_files/update istegi; Modrinth disi dosya ayni surumde kopyalanir). 2026-12-05.
 - [ ] Oyun icinde Microsoft hesaplari arasi hizli gecis (sadece sahip olunan hesaplar). OFFLINE hesap secenegi YAPILMAZ.
 Sunucu gerekir (once barindirma karari):
-- [ ] Sosyal: arkadas ekleme, mesajlasma, takimlar (Discord DM grubu mantigi), takim arkadasinin yeri/mesafe/can/ekipman gosterimi (istege bagli). Sesli sohbet = Simple Voice Chat (sunucu eklentisi gerekir).
+- [ ] ASKIDA (2026-12-06, kullanici: para harcatan seyler askiya) Sosyal: arkadas ekleme, mesajlasma, takimlar (Discord DM grubu mantigi), takim arkadasinin yeri/mesafe/can/ekipman gosterimi (istege bagli). Sesli sohbet = Simple Voice Chat (sunucu eklentisi gerekir).
 - [ ] Bug/oneri raporu: ESC menusunden ekran goruntusu (secili alan) veya 5-10 sn klip + metin -> bize. Kullanici karari: ekran goruntusu ve klip en fazla 480p (yuk ve depolama az olsun).
-- [ ] Steam benzeri: mod puan/yorum + rehberler (# ile basliklar), dev rolleri.
-- [ ] /adminpanel: sadece secilen hesaplara ozel ozellikler (sunucu tarafli yetki).
+- [ ] Steam benzeri: mod puan/yorum + rehberler (# ile basliklar), dev rolleri. Plan: GitHub uzerinden (topluluk reposu + GitHub App device flow ile kullanicinin kendi hesabi, gunluk Action ile reviews.json), Supabase yok.
+- [ ] ASKIDA (muhtemelen eklenmeyecek) /adminpanel: sadece secilen hesaplara ozel ozellikler (sunucu tarafli yetki).
 - [ ] CurseForge API anahtari gelince CurseForge'u ac.
