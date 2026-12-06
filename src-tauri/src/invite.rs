@@ -289,3 +289,36 @@ mod real_key {
         }
     }
 }
+
+#[cfg(test)]
+mod flow {
+    use super::*;
+
+    /// Full flow with a real code: activate -> active for that account only -> upgrade rules.
+    /// `VIENTO_TEST_CODE2=VNT-... cargo test invite::flow` (a throwaway normal code).
+    #[test]
+    fn activate_then_status() {
+        let Ok(code) = std::env::var("VIENTO_TEST_CODE2") else { return };
+        let dir = std::env::temp_dir().join(format!("viento-invite-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let http = Client::new();
+        let uuid = "0123456789abcdef0123456789abcdef".to_string();
+        // nothing saved yet
+        assert!(!status(&dir, &[uuid.clone()], &[]).active);
+        let a = tauri::async_runtime::block_on(activate(&http, &dir, &code, &uuid, "Tester1")).unwrap();
+        assert_eq!(a.role, Role::Normal);
+        let s = status(&dir, &[uuid.clone()], &[]);
+        assert!(s.active, "must unlock right after activation");
+        assert_eq!(s.role, Some(Role::Normal));
+        // other account signed in only -> locked
+        let s = status(&dir, &["ffffffffffffffffffffffffffffffff".into()], &[]);
+        assert_eq!(s.reason.as_deref(), Some("account_missing"));
+        // revoked -> locked
+        let s = status(&dir, &[uuid.clone()], &[a.id.clone()]);
+        assert_eq!(s.reason.as_deref(), Some("revoked"));
+        // garbage code refused, saved activation untouched
+        assert!(tauri::async_runtime::block_on(activate(&http, &dir, "VNT-abc", &uuid, "x")).is_err());
+        assert!(status(&dir, &[uuid], &[]).active);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
