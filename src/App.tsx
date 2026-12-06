@@ -22,11 +22,13 @@ export default function App() {
 
   return (
     <AccountsProvider>
+      <div className="h-full flex flex-col">
+      <TitleBar />
+      <div className="flex-1 min-h-0">
       <InviteGate>
       <ProfilesProvider>
         <GameProvider>
           <div className="h-full flex flex-col">
-            <TitleBar />
             <UpdateBanner />
             <div className="flex-1 flex min-h-0">
               <Sidebar page={page} onChange={setPage} />
@@ -47,6 +49,8 @@ export default function App() {
         </GameProvider>
       </ProfilesProvider>
       </InviteGate>
+      </div>
+      </div>
     </AccountsProvider>
   );
 }

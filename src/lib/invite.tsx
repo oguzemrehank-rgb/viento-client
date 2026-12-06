@@ -1,16 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
-import { KeyRound, Loader2, LogIn } from "lucide-react";
+import { KeyRound, Loader2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Logo } from "../components/TitleBar";
 import { tr } from "../i18n/tr";
-import { isTauri, useAccounts } from "./accounts";
+import { isTauri } from "./accounts";
 
 export type Role = "normal" | "tester" | "developer";
 
 export interface InviteStatus {
   active: boolean;
   role: Role | null;
-  account_name: string | null;
   reason: string | null;
   registry: boolean;
 }
@@ -45,15 +44,13 @@ export function InviteGate({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     setStatus(await invoke<InviteStatus>("invite_status"));
   }, []);
-  const { accounts } = useAccounts();
-
   useEffect(() => {
     if (!isTauri()) {
-      setStatus({ active: true, role: "developer", account_name: null, reason: null, registry: false });
+      setStatus({ active: true, role: "developer", reason: null, registry: false });
       return;
     }
-    reload().catch(() => setStatus({ active: false, role: null, account_name: null, reason: null, registry: false }));
-  }, [reload, accounts.length]);
+    reload().catch(() => setStatus({ active: false, role: null, reason: null, registry: false }));
+  }, [reload]);
 
   const activate = async (code: string) => {
     setStatus(await invoke<InviteStatus>("invite_activate", { code }));
@@ -81,7 +78,6 @@ export function InviteGate({ children }: { children: ReactNode }) {
 
 function InviteScreen() {
   const { status, activate } = useInvite();
-  const { active, login, busy, step, error: loginError } = useAccounts();
   const [code, setCode] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,33 +112,23 @@ function InviteScreen() {
         )}
 
         <div className="space-y-2">
-          <div className="text-xs font-semibold text-muted">1. {t.step1}</div>
-          {active ? (
-            <div className="text-sm rounded-lg bg-panel-2 border border-line px-3 h-10 flex items-center">{active.name}</div>
-          ) : (
-            <button
-              disabled={busy}
-              onClick={login}
-              className="w-full h-10 rounded-lg bg-panel-2 border border-line hover:border-accent text-sm flex items-center justify-center gap-2 disabled:opacity-60"
-            >
-              {busy ? <Loader2 size={15} className="animate-spin" /> : <LogIn size={15} />}
-              {busy && step ? step : t.signIn}
-            </button>
-          )}
-          {loginError && <p className="text-[11px] text-red-300">{loginError.detail}</p>}
-        </div>
-
-        <div className="space-y-2">
-          <div className="text-xs font-semibold text-muted">2. {t.step2}</div>
+          <div className="text-xs font-semibold text-muted">{t.step2}</div>
           <textarea
             value={code}
             onChange={(e) => setCode(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && code.trim().startsWith("VNT-") && !working) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            autoFocus
             placeholder="VNT-..."
             rows={3}
             className="w-full rounded-lg bg-panel-2 border border-line p-2 text-xs font-mono outline-none focus:border-accent resize-none"
           />
           <button
-            disabled={!active || !code.trim().startsWith("VNT-") || working}
+            disabled={!code.trim().startsWith("VNT-") || working}
             onClick={submit}
             className="w-full h-10 rounded-lg bg-accent text-[#04202a] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
           >
@@ -182,7 +168,7 @@ export function InviteSettings() {
       <div className="flex items-center justify-between text-sm py-1">
         <span className="text-muted">{t.role}</span>
         <span className="font-semibold text-accent">
-          {status?.role ? t.roles[status.role] : "-"} {status?.account_name && <span className="text-muted font-normal">({status.account_name})</span>}
+          {status?.role ? t.roles[status.role] : "-"}
         </span>
       </div>
       <div className="flex gap-2">

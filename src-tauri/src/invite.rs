@@ -3,10 +3,10 @@
 // the launcher only has the public key, so nobody can make codes from the exe.
 // Code = "VNT-" + base64url( [1 ver][1 role][6 id][4 issued unix secs BE] + [64 Ed25519 signature] ).
 // Roles: developer, tester, normal. A higher role is given with a new code (Settings).
-// Single use: the first activation claims the code id for one Microsoft account (sha256 of the uuid)
-// in the community GitHub repo; another account cannot use it. The same account may re-enter it
-// (reinstall / other PC). The claim check needs the build-time token VIENTO_COMMUNITY_TOKEN;
-// without it codes are still signature-checked and bound to the account locally.
+// Single use: the first activation binds the code to this PC (hash of the Windows MachineGuid) and,
+// with the build-time token VIENTO_COMMUNITY_TOKEN, claims the code id in the community GitHub repo,
+// so another PC cannot use it. The same PC may re-enter it (reinstall).
+// Microsoft sign-in is NOT part of this: it stays required for playing (owned game), as before.
 
 use crate::error::{AppError, AppResult};
 use base64::Engine;
@@ -51,10 +51,8 @@ pub struct Activation {
     pub code: String,
     pub role: Role,
     pub id: String,
-    /// sha256(uuid) of the Microsoft account the code belongs to.
-    pub account: String,
-    /// Shown in Settings.
-    pub account_name: String,
+    /// Hash of the PC the code belongs to.
+    pub device: String,
     pub activated: u64,
 }
 
@@ -62,8 +60,7 @@ pub struct Activation {
 pub struct Status {
     pub active: bool,
     pub role: Option<Role>,
-    pub account_name: Option<String>,
-    /// Why the stored activation is not valid ("account_missing", "revoked"...).
+    /// Why the stored activation is not valid ("other_pc", "revoked"...).
     pub reason: Option<String>,
     /// Single-use claim check is built in.
     pub registry: bool,
@@ -76,9 +73,42 @@ fn now() -> u64 {
         .unwrap_or(0)
 }
 
-pub fn account_hash(uuid: &str) -> String {
-    let h = Sha256::digest(format!("viento-invite:{}", uuid.replace('-', "").to_lowercase()).as_bytes());
+fn hash(s: &str) -> String {
+    let h = Sha256::digest(format!("viento-invite:{}", s.trim().to_lowercase()).as_bytes());
     h.iter().take(16).map(|b| format!("{b:02x}")).collect()
+}
+
+/// Windows MachineGuid (survives reinstalling Viento); fallback: a random id kept in app data.
+fn machine_id(app_data: &Path) -> String {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        if let Ok(out) = std::process::Command::new("reg")
+            .args(["query", r"HKLM\SOFTWARE\Microsoft\Cryptography", "/v", "MachineGuid"])
+            .creation_flags(0x0800_0000)
+            .output()
+        {
+            let text = String::from_utf8_lossy(&out.stdout);
+            if let Some(id) = text.lines().find(|l| l.contains("MachineGuid")).and_then(|l| l.split_whitespace().last()) {
+                if id.len() >= 32 {
+                    return id.to_string();
+                }
+            }
+        }
+    }
+    let p = app_data.join("device-id");
+    if let Ok(id) = std::fs::read_to_string(&p) {
+        if !id.trim().is_empty() {
+            return id.trim().to_string();
+        }
+    }
+    let id: String = (0..16).map(|_| format!("{:02x}", rand::random::<u8>())).collect();
+    let _ = std::fs::write(&p, &id);
+    id
+}
+
+pub fn device_hash(app_data: &Path) -> String {
+    hash(&machine_id(app_data))
 }
 
 pub fn parse(code: &str) -> AppResult<Code> {
@@ -125,25 +155,24 @@ fn token() -> Option<&'static str> {
     option_env!("VIENTO_COMMUNITY_TOKEN").filter(|t| !t.trim().is_empty())
 }
 
-/// Local check: signature still valid and the bound Microsoft account is signed in on this PC.
-pub fn status(app_data: &Path, account_uuids: &[String], revoked: &[String]) -> Status {
+/// Local check: signature still valid, code made for this PC, not revoked.
+pub fn status(app_data: &Path, device: &str, revoked: &[String]) -> Status {
     let registry = token().is_some();
     let Some(a) = load(app_data) else {
-        return Status { active: false, role: None, account_name: None, reason: None, registry };
+        return Status { active: false, role: None, reason: None, registry };
     };
     let reason = if parse(&a.code).map(|c| c.id != a.id).unwrap_or(true) {
         Some("invalid_code")
     } else if revoked.iter().any(|r| r == &a.id) {
         Some("revoked")
-    } else if !account_uuids.iter().any(|u| account_hash(u) == a.account) {
-        Some("account_missing")
+    } else if a.device != device {
+        Some("other_pc")
     } else {
         None
     };
     Status {
         active: reason.is_none(),
         role: Some(a.role),
-        account_name: Some(a.account_name.clone()),
         reason: reason.map(String::from),
         registry,
     }
@@ -162,7 +191,7 @@ pub async fn revoked(http: &Client) -> Vec<String> {
     }
 }
 
-/// Who already claimed this code id: Some(account hash) or None.
+/// Who already claimed this code id: Some(device hash) or None.
 async fn claimed_by(http: &Client, tok: &str, id: &str) -> AppResult<Option<String>> {
     let url = format!("https://api.github.com/search/issues?q=repo:{REPO}+in:title+%22claim+{id}%22");
     let v: serde_json::Value = http
@@ -182,7 +211,7 @@ async fn claimed_by(http: &Client, tok: &str, id: &str) -> AppResult<Option<Stri
         .filter(|i| i["title"].as_str() == Some(&format!("claim {id}")))
         .filter_map(|i| {
             let body = i["body"].as_str()?;
-            let acc = body.lines().find_map(|l| l.strip_prefix("account: "))?.trim().to_string();
+            let acc = body.lines().find_map(|l| l.strip_prefix("device: "))?.trim().to_string();
             Some((i["created_at"].as_str().unwrap_or("").to_string(), acc))
         })
         .collect();
@@ -190,11 +219,11 @@ async fn claimed_by(http: &Client, tok: &str, id: &str) -> AppResult<Option<Stri
     Ok(claims.into_iter().next().map(|(_, a)| a))
 }
 
-async fn claim(http: &Client, tok: &str, c: &Code, account: &str) -> AppResult<()> {
+async fn claim(http: &Client, tok: &str, c: &Code, device: &str) -> AppResult<()> {
     let role = format!("{:?}", c.role).to_lowercase();
     let body = serde_json::json!({
         "title": format!("claim {}", c.id),
-        "body": format!("account: {account}\nrole: {role}\nversion: {}", env!("CARGO_PKG_VERSION")),
+        "body": format!("device: {device}\nrole: {role}\nversion: {}", env!("CARGO_PKG_VERSION")),
         "labels": ["claim"],
     });
     http.post(format!("https://api.github.com/repos/{REPO}/issues"))
@@ -208,31 +237,29 @@ async fn claim(http: &Client, tok: &str, c: &Code, account: &str) -> AppResult<(
     Ok(())
 }
 
-/// Enter a code for the signed-in account. A code of a lower role than the current one is refused.
-pub async fn activate(http: &Client, app_data: &Path, code: &str, uuid: &str, name: &str) -> AppResult<Activation> {
+/// Enter a code on this PC. A code of a lower role than the current one is refused.
+pub async fn activate(http: &Client, app_data: &Path, code: &str, device: &str) -> AppResult<Activation> {
     let c = parse(code)?;
     if revoked(http).await.contains(&c.id) {
         return Err(AppError::Other("code_revoked".into()));
     }
-    let account = account_hash(uuid);
     if let Some(cur) = load(app_data) {
-        if cur.account == account && cur.role > c.role && parse(&cur.code).is_ok() {
+        if cur.device == device && cur.role > c.role && parse(&cur.code).is_ok() {
             return Err(AppError::Other("code_lower_role".into()));
         }
     }
     if let Some(tok) = token() {
         match claimed_by(http, tok, &c.id).await? {
-            Some(owner) if owner != account => return Err(AppError::Other("code_used".into())),
+            Some(owner) if owner != device => return Err(AppError::Other("code_used".into())),
             Some(_) => {}
-            None => claim(http, tok, &c, &account).await?,
+            None => claim(http, tok, &c, device).await?,
         }
     }
     let a = Activation {
         code: code.trim().to_string(),
         role: c.role,
         id: c.id,
-        account,
-        account_name: name.to_string(),
+        device: device.to_string(),
         activated: now(),
     };
     save(app_data, &a)?;
@@ -272,9 +299,13 @@ mod tests {
     }
 
     #[test]
-    fn account_hash_ignores_dashes_and_case() {
-        assert_eq!(account_hash("AB-cd"), account_hash("abcd"));
-        assert_eq!(account_hash("x").len(), 32);
+    fn device_hash_is_stable() {
+        let dir = std::env::temp_dir().join(format!("viento-dev-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(device_hash(&dir), device_hash(&dir));
+        assert_eq!(device_hash(&dir).len(), 32);
+        assert_eq!(hash("AB"), hash("ab"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -302,23 +333,23 @@ mod flow {
         let dir = std::env::temp_dir().join(format!("viento-invite-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let http = Client::new();
-        let uuid = "0123456789abcdef0123456789abcdef".to_string();
+        let uuid = device_hash(&dir);
         // nothing saved yet
-        assert!(!status(&dir, &[uuid.clone()], &[]).active);
-        let a = tauri::async_runtime::block_on(activate(&http, &dir, &code, &uuid, "Tester1")).unwrap();
+        assert!(!status(&dir, &uuid, &[]).active);
+        let a = tauri::async_runtime::block_on(activate(&http, &dir, &code, &uuid)).unwrap();
         assert_eq!(a.role, Role::Normal);
-        let s = status(&dir, &[uuid.clone()], &[]);
+        let s = status(&dir, &uuid, &[]);
         assert!(s.active, "must unlock right after activation");
         assert_eq!(s.role, Some(Role::Normal));
-        // other account signed in only -> locked
-        let s = status(&dir, &["ffffffffffffffffffffffffffffffff".into()], &[]);
-        assert_eq!(s.reason.as_deref(), Some("account_missing"));
+        // copied to another PC -> locked
+        let s = status(&dir, "ffffffffffffffffffffffffffffffff", &[]);
+        assert_eq!(s.reason.as_deref(), Some("other_pc"));
         // revoked -> locked
-        let s = status(&dir, &[uuid.clone()], &[a.id.clone()]);
+        let s = status(&dir, &uuid, &[a.id.clone()]);
         assert_eq!(s.reason.as_deref(), Some("revoked"));
         // garbage code refused, saved activation untouched
-        assert!(tauri::async_runtime::block_on(activate(&http, &dir, "VNT-abc", &uuid, "x")).is_err());
-        assert!(status(&dir, &[uuid], &[]).active);
+        assert!(tauri::async_runtime::block_on(activate(&http, &dir, "VNT-abc", &uuid)).is_err());
+        assert!(status(&dir, &uuid, &[]).active);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

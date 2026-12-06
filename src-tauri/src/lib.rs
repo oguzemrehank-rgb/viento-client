@@ -764,27 +764,24 @@ async fn analyze_crash(
 }
 
 async fn invite_check(state: &AppState) -> invite::Status {
-    let uuids: Vec<String> = state.store.lock().await.views().into_iter().map(|a| a.uuid).collect();
     let revoked = tokio::time::timeout(std::time::Duration::from_secs(5), invite::revoked(&state.http)).await.unwrap_or_default();
-    invite::status(&state.app_data, &uuids, &revoked)
+    let dir = state.app_data.clone();
+    let device = tokio::task::spawn_blocking(move || invite::device_hash(&dir)).await.unwrap_or_default();
+    invite::status(&state.app_data, &device, &revoked)
 }
 
-/// Invite code state: the UI blocks the launcher until a valid code is active for a signed-in account.
+/// Invite code state: the UI blocks the launcher until a valid code is active on this PC.
 #[tauri::command]
 async fn invite_status(state: State<'_, AppState>) -> AppResult<invite::Status> {
     Ok(invite_check(&state).await)
 }
 
-/// Enters an invite code for the active Microsoft account (single use, see invite.rs).
+/// Enters an invite code on this PC (single use, see invite.rs). No Microsoft sign-in needed for this step.
 #[tauri::command]
 async fn invite_activate(state: State<'_, AppState>, code: String) -> AppResult<invite::Status> {
-    let (uuid, name) = {
-        let store = state.store.lock().await;
-        let uuid = store.active.clone().ok_or(AppError::AccountNotFound)?;
-        let name = store.views().into_iter().find(|a| a.uuid == uuid).map(|a| a.name).unwrap_or_default();
-        (uuid, name)
-    };
-    invite::activate(&state.http, &state.app_data, &code, &uuid, &name).await?;
+    let dir = state.app_data.clone();
+    let device = tokio::task::spawn_blocking(move || invite::device_hash(&dir)).await.map_err(|e| AppError::Other(e.to_string()))?;
+    invite::activate(&state.http, &state.app_data, &code, &device).await?;
     Ok(invite_check(&state).await)
 }
 
