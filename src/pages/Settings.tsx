@@ -8,6 +8,7 @@ import { isTauri } from "../lib/accounts";
 import { PerfModeCards, type PerfMode } from "../components/PerfModePicker";
 import { SmartOptimization } from "../components/SmartOptimization";
 import { Loader2 } from "lucide-react";
+import { InviteSettings } from "../lib/invite";
 
 interface AppInfo {
   name: string;
@@ -108,6 +109,10 @@ export function SettingsPage() {
   return (
     <div className="p-8 max-w-3xl space-y-6 overflow-y-auto h-full">
       <PageHeader title={tr.settings.title} />
+
+      <Section title={tr.invite.section}>
+        <InviteSettings />
+      </Section>
 
       <Section title={tr.settings.general}>
         <Row label={tr.settings.language}>

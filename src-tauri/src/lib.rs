@@ -13,6 +13,7 @@ mod hardware;
 mod forge;
 mod hud;
 mod importer;
+mod invite;
 mod launch;
 mod loaders;
 mod modlist;
@@ -762,6 +763,31 @@ async fn analyze_crash(
         .map_err(|e| AppError::Other(e.to_string()))
 }
 
+async fn invite_check(state: &AppState) -> invite::Status {
+    let uuids: Vec<String> = state.store.lock().await.views().into_iter().map(|a| a.uuid).collect();
+    let revoked = tokio::time::timeout(std::time::Duration::from_secs(5), invite::revoked(&state.http)).await.unwrap_or_default();
+    invite::status(&state.app_data, &uuids, &revoked)
+}
+
+/// Invite code state: the UI blocks the launcher until a valid code is active for a signed-in account.
+#[tauri::command]
+async fn invite_status(state: State<'_, AppState>) -> AppResult<invite::Status> {
+    Ok(invite_check(&state).await)
+}
+
+/// Enters an invite code for the active Microsoft account (single use, see invite.rs).
+#[tauri::command]
+async fn invite_activate(state: State<'_, AppState>, code: String) -> AppResult<invite::Status> {
+    let (uuid, name) = {
+        let store = state.store.lock().await;
+        let uuid = store.active.clone().ok_or(AppError::AccountNotFound)?;
+        let name = store.views().into_iter().find(|a| a.uuid == uuid).map(|a| a.name).unwrap_or_default();
+        (uuid, name)
+    };
+    invite::activate(&state.http, &state.app_data, &code, &uuid, &name).await?;
+    Ok(invite_check(&state).await)
+}
+
 #[tauri::command]
 async fn viento_shader_status(state: State<'_, AppState>, profile_id: String) -> AppResult<shaders::Status> {
     let (_, dir) = profile_and_dir(&state, &profile_id).await?;
@@ -1320,6 +1346,9 @@ async fn active_player(app: &tauri::AppHandle, state: &AppState) -> AppResult<la
 #[tauri::command]
 async fn launch_game(app: tauri::AppHandle, state: State<'_, AppState>, id: String, server: Option<String>) -> AppResult<u32> {
     let p = state.profiles().await.get(&id)?.clone();
+    if !invite_check(&state).await.active {
+        return Err(AppError::Other("invite_required".into()));
+    }
     // Sign-in and ownership check come first: no game without a verified account.
     let player = active_player(&app, &state).await?;
     let installed = install_profile_inner(&app, &state, &p).await?;
@@ -1873,6 +1902,8 @@ pub fn run() {
             latest_crash_report,
             analyze_crash,
             modlist_changes,
+            invite_status,
+            invite_activate,
             viento_shader_status,
             install_viento_shader,
             activate_viento_shader,

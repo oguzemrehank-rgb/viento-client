@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowUpCircle, Check, Download, ExternalLink, FilePlus2,
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { VisualSuggestions } from "../components/VisualSuggestions";
+import { useInvite } from "../lib/invite";
 import { VientoShaderCard } from "../components/VientoShaderCard";
 import { ModDetail } from "../components/ModDetail";
 import { tr } from "../i18n/tr";
@@ -61,6 +62,7 @@ function errText(e: unknown): string {
 
 export function ModsPage() {
   const { profiles, selected, select, reload } = useProfiles();
+  const { isTester } = useInvite();
   const [tab, setTab] = useState<Tab>("discover");
   const [kind, setKind] = useState<Kind>("mod");
   const [query, setQuery] = useState("");
@@ -344,7 +346,7 @@ export function ModsPage() {
           items={[
             ["discover", tr.mods.discover],
             ["installed", `${tr.mods.installedTab}${installed.length ? ` (${installed.length})` : ""}`],
-            ...(bridgeInfo ? ([["compat", tr.mods.compatTab]] as [Tab, string][]) : []),
+            ...(bridgeInfo && isTester ? ([["compat", tr.mods.compatTab]] as [Tab, string][]) : []),
           ]}
         />
         <Segmented

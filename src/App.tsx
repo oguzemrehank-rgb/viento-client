@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AccountsProvider } from "./lib/accounts";
+import { InviteGate } from "./lib/invite";
 import { GameProvider } from "./lib/game";
 import { ProfilesProvider } from "./lib/profiles";
 import { Sidebar, type Page } from "./components/Sidebar";
@@ -21,6 +22,7 @@ export default function App() {
 
   return (
     <AccountsProvider>
+      <InviteGate>
       <ProfilesProvider>
         <GameProvider>
           <div className="h-full flex flex-col">
@@ -44,6 +46,7 @@ export default function App() {
           </div>
         </GameProvider>
       </ProfilesProvider>
+      </InviteGate>
     </AccountsProvider>
   );
 }
