@@ -29,6 +29,7 @@ mod skins;
 mod profiles;
 mod settings;
 mod shaders;
+mod vaccount;
 mod worlds;
 
 use accounts::{AccountView, Store};
@@ -783,6 +784,23 @@ async fn invite_activate(state: State<'_, AppState>, code: String) -> AppResult<
     let device = tokio::task::spawn_blocking(move || invite::device_hash(&dir)).await.map_err(|e| AppError::Other(e.to_string()))?;
     invite::activate(&state.http, &state.app_data, &code, &device).await?;
     Ok(invite_check(&state).await)
+}
+
+#[tauri::command]
+async fn viento_account_get(state: State<'_, AppState>) -> AppResult<Option<vaccount::VientoAccount>> {
+    Ok(vaccount::load(&state.app_data))
+}
+
+/// Optional local Viento account (email required, phone optional). Not a game login.
+#[tauri::command]
+async fn viento_account_save(state: State<'_, AppState>, name: String, email: String, phone: String) -> AppResult<vaccount::VientoAccount> {
+    vaccount::save(&state.app_data, &name, &email, &phone)
+}
+
+#[tauri::command]
+async fn viento_account_delete(state: State<'_, AppState>) -> AppResult<()> {
+    vaccount::delete(&state.app_data);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1901,6 +1919,9 @@ pub fn run() {
             modlist_changes,
             invite_status,
             invite_activate,
+            viento_account_get,
+            viento_account_save,
+            viento_account_delete,
             viento_shader_status,
             install_viento_shader,
             activate_viento_shader,

@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { KeyRound, Loader2 } from "lucide-react";
+import { KeyRound, Loader2, LogIn, UserPlus } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Logo } from "../components/TitleBar";
 import { tr } from "../i18n/tr";
-import { isTauri } from "./accounts";
+import { isTauri, useAccounts } from "./accounts";
 
 export type Role = "normal" | "tester" | "developer";
 
@@ -14,6 +14,13 @@ export interface InviteStatus {
   registry: boolean;
 }
 
+export interface VientoAccount {
+  name: string;
+  email: string;
+  phone: string | null;
+  created: number;
+}
+
 interface InviteCtx {
   status: InviteStatus | null;
   role: Role | null;
@@ -22,6 +29,8 @@ interface InviteCtx {
   isDev: boolean;
   activate: (code: string) => Promise<void>;
   reload: () => Promise<void>;
+  vAccount: VientoAccount | null;
+  setVAccount: (a: VientoAccount | null) => void;
 }
 
 const Ctx = createContext<InviteCtx | null>(null);
@@ -44,6 +53,24 @@ export function InviteGate({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     setStatus(await invoke<InviteStatus>("invite_status"));
   }, []);
+  const [vAccount, setVAccount] = useState<VientoAccount | null | undefined>(undefined);
+  const [skipped, setSkipped] = useState(() => {
+    try {
+      return localStorage.getItem("viento.onboarded") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const { accounts } = useAccounts();
+
+  useEffect(() => {
+    if (!isTauri()) {
+      setVAccount(null);
+      return;
+    }
+    invoke<VientoAccount | null>("viento_account_get").then(setVAccount).catch(() => setVAccount(null));
+  }, []);
+
   useEffect(() => {
     if (!isTauri()) {
       setStatus({ active: true, role: "developer", reason: null, registry: false });
@@ -64,16 +91,31 @@ export function InviteGate({ children }: { children: ReactNode }) {
     isDev: role === "developer",
     activate,
     reload,
+    vAccount: vAccount ?? null,
+    setVAccount,
+  };
+  const finishWelcome = () => {
+    try {
+      localStorage.setItem("viento.onboarded", "1");
+    } catch {
+      /* ignore */
+    }
+    setSkipped(true);
   };
 
-  if (!status) {
+  if (!status || vAccount === undefined) {
     return (
       <div className="h-full grid place-items-center">
         <Loader2 className="animate-spin text-muted" />
       </div>
     );
   }
-  return <Ctx.Provider value={value}>{status.active ? children : <InviteScreen />}</Ctx.Provider>;
+  const welcome = status.active && !skipped && accounts.length === 0 && !vAccount;
+  return (
+    <Ctx.Provider value={value}>
+      {!status.active ? <InviteScreen /> : welcome ? <WelcomeScreen onDone={finishWelcome} /> : children}
+    </Ctx.Provider>
+  );
 }
 
 function InviteScreen() {
@@ -139,6 +181,139 @@ function InviteScreen() {
         </div>
         <p className="text-[11px] text-muted">{t.note}</p>
       </div>
+    </div>
+  );
+}
+
+function errPlain(e: unknown): string {
+  const d = typeof e === "object" && e && "detail" in e ? String((e as { detail: string }).detail) : String(e);
+  const m = tr.vaccount.errors as Record<string, string>;
+  return m[d] ?? d;
+}
+
+/** Viento account form: name, email (required), phone (optional). */
+export function VientoAccountForm({ initial, onSaved }: { initial?: VientoAccount | null; onSaved: (a: VientoAccount) => void }) {
+  const t = tr.vaccount;
+  const [name, setName] = useState(initial?.name ?? "");
+  const [email, setEmail] = useState(initial?.email ?? "");
+  const [phone, setPhone] = useState(initial?.phone ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await invoke<VientoAccount>("viento_account_save", { name, email, phone }));
+    } catch (e) {
+      setError(errPlain(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const input = "w-full h-9 px-3 rounded-lg bg-panel-2 border border-line text-sm outline-none focus:border-accent";
+  return (
+    <div className="space-y-2">
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t.name} className={input} />
+      <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t.email} type="email" className={input} />
+      <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t.phone} type="tel" className={input} />
+      <button
+        disabled={busy || !email.trim() || !name.trim()}
+        onClick={save}
+        className="w-full h-9 rounded-lg bg-accent text-[#04202a] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
+      >
+        {busy ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />}
+        {initial ? t.update : t.create}
+      </button>
+      {error && <p className="text-xs text-red-300">{error}</p>}
+    </div>
+  );
+}
+
+/** After the code: sign in with Microsoft and/or create a Viento account, or skip. */
+function WelcomeScreen({ onDone }: { onDone: () => void }) {
+  const t = tr.vaccount;
+  const { login, busy, step, error } = useAccounts();
+  const { setVAccount } = useInvite();
+  const [showForm, setShowForm] = useState(false);
+  return (
+    <div className="h-full grid place-items-center p-6 bg-[#0a0e13] overflow-y-auto">
+      <div className="w-full max-w-2xl space-y-4">
+        <div className="text-center">
+          <h1 className="text-xl font-bold">{t.welcome}</h1>
+          <p className="text-xs text-muted mt-1">{t.welcomeSub}</p>
+        </div>
+        <div className="grid md:grid-cols-2 gap-4">
+          <div className="rounded-2xl bg-panel border border-line p-5 space-y-3 flex flex-col">
+            <div className="font-semibold flex items-center gap-2">
+              <LogIn size={16} className="text-accent" /> {t.msTitle}
+            </div>
+            <p className="text-xs text-muted flex-1">{t.msDesc}</p>
+            <button
+              disabled={busy}
+              onClick={login}
+              className="w-full h-9 rounded-lg bg-accent text-[#04202a] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
+              {busy && step ? step : t.msButton}
+            </button>
+            {error && <p className="text-[11px] text-red-300">{error.detail}</p>}
+          </div>
+          <div className="rounded-2xl bg-panel border border-line p-5 space-y-3">
+            <div className="font-semibold flex items-center gap-2">
+              <UserPlus size={16} className="text-accent" /> {t.vTitle}
+            </div>
+            <p className="text-xs text-muted">{t.vDesc}</p>
+            {showForm ? (
+              <VientoAccountForm onSaved={(a) => setVAccount(a)} />
+            ) : (
+              <button
+                onClick={() => setShowForm(true)}
+                className="w-full h-9 rounded-lg bg-panel-2 border border-line hover:border-accent text-sm flex items-center justify-center gap-2"
+              >
+                <UserPlus size={14} /> {t.create}
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="text-center">
+          <button onClick={onDone} className="text-xs text-muted hover:text-text underline">
+            {t.skip}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Settings: the Viento account (edit / delete). */
+export function VientoAccountSettings() {
+  const t = tr.vaccount;
+  const { vAccount, setVAccount } = useInvite();
+  const [edit, setEdit] = useState(false);
+  if (!vAccount || edit) {
+    return <VientoAccountForm initial={vAccount} onSaved={(a) => { setVAccount(a); setEdit(false); }} />;
+  }
+  return (
+    <div className="flex items-center gap-3 text-sm">
+      <div className="flex-1 min-w-0">
+        <div className="font-semibold">{vAccount.name}</div>
+        <div className="text-xs text-muted truncate">
+          {vAccount.email}
+          {vAccount.phone ? ` · ${vAccount.phone}` : ""}
+        </div>
+      </div>
+      <button onClick={() => setEdit(true)} className="h-8 px-3 rounded-lg bg-panel-2 border border-line text-xs hover:border-accent">
+        {t.edit}
+      </button>
+      <button
+        onClick={async () => {
+          await invoke("viento_account_delete");
+          setVAccount(null);
+        }}
+        className="h-8 px-3 rounded-lg bg-panel-2 border border-line text-xs hover:border-red-400"
+      >
+        {t.remove}
+      </button>
     </div>
   );
 }

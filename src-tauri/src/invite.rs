@@ -103,6 +103,7 @@ fn machine_id(app_data: &Path) -> String {
         }
     }
     let id: String = (0..16).map(|_| format!("{:02x}", rand::random::<u8>())).collect();
+    let _ = std::fs::create_dir_all(app_data);
     let _ = std::fs::write(&p, &id);
     id
 }
@@ -148,6 +149,7 @@ pub fn load(app_data: &Path) -> Option<Activation> {
 
 fn save(app_data: &Path, a: &Activation) -> AppResult<()> {
     let s = serde_json::to_string_pretty(a).map_err(|e| AppError::Other(e.to_string()))?;
+    std::fs::create_dir_all(app_data).map_err(|e| AppError::Storage(e.to_string()))?;
     std::fs::write(file(app_data), s).map_err(|e| AppError::Storage(e.to_string()))
 }
 

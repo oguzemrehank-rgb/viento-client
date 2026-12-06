@@ -8,7 +8,7 @@ import { isTauri } from "../lib/accounts";
 import { PerfModeCards, type PerfMode } from "../components/PerfModePicker";
 import { SmartOptimization } from "../components/SmartOptimization";
 import { Loader2 } from "lucide-react";
-import { InviteSettings } from "../lib/invite";
+import { InviteSettings, VientoAccountSettings } from "../lib/invite";
 
 interface AppInfo {
   name: string;
@@ -112,6 +112,11 @@ export function SettingsPage() {
 
       <Section title={tr.invite.section}>
         <InviteSettings />
+      </Section>
+
+      <Section title={tr.vaccount.vTitle}>
+        <p className="text-xs text-muted mb-3">{tr.vaccount.vDesc}</p>
+        <VientoAccountSettings />
       </Section>
 
       <Section title={tr.settings.general}>
