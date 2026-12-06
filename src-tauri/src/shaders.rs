@@ -1,4 +1,4 @@
-// "Viento Shader": the launcher's default shader pack.
+// "Viento Shader": the launcher's default shader pack (Iris on Fabric/Quilt/NeoForge, Oculus on Forge).
 // It is Photon Shaders by SixthSurge (Benjamin Stott), one of the most downloaded packs on Modrinth.
 // The Photon license allows redistributing modified copies (not on Modrinth/CurseForge, not for money)
 // as long as its LICENSE file is included. We do not host the pack: the launcher downloads the official
@@ -36,9 +36,11 @@ fn marker(profile_dir: &Path) -> std::path::PathBuf {
 pub fn status(profile_dir: &Path) -> Status {
     let installed = profile_dir.join("shaderpacks").join(FILE_NAME).is_file();
     let version = std::fs::read_to_string(marker(profile_dir)).unwrap_or_default().trim().to_string();
-    let active = std::fs::read_to_string(profile_dir.join("config").join("iris.properties"))
-        .map(|s| s.lines().any(|l| l.trim() == format!("shaderPack={FILE_NAME}")))
-        .unwrap_or(false);
+    let active = CONFIGS.iter().any(|c| {
+        std::fs::read_to_string(profile_dir.join("config").join(c))
+            .map(|s| s.lines().any(|l| l.trim() == format!("shaderPack={FILE_NAME}")))
+            .unwrap_or(false)
+    });
     Status { installed, version: if installed { version } else { String::new() }, active }
 }
 
@@ -102,9 +104,23 @@ fn repack(src: &[u8], out: &Path) -> AppResult<()> {
     Ok(())
 }
 
-/// Turns the pack on in Iris (config/iris.properties: shaderPack + enableShaders).
+/// Iris and Oculus (Iris port for Forge) config files.
+const CONFIGS: [&str; 2] = ["iris.properties", "oculus.properties"];
+
+/// Turns the pack on in Iris / Oculus (shaderPack + enableShaders). Oculus file only when Oculus is there.
 pub fn activate(profile_dir: &Path) -> AppResult<()> {
-    let p = profile_dir.join("config").join("iris.properties");
+    let oculus = std::fs::read_dir(profile_dir.join("mods"))
+        .map(|rd| rd.filter_map(Result::ok).any(|e| e.file_name().to_string_lossy().to_lowercase().starts_with("oculus")))
+        .unwrap_or(false);
+    write_config(profile_dir, CONFIGS[0])?;
+    if oculus || profile_dir.join("config").join(CONFIGS[1]).exists() {
+        write_config(profile_dir, CONFIGS[1])?;
+    }
+    Ok(())
+}
+
+fn write_config(profile_dir: &Path, name: &str) -> AppResult<()> {
+    let p = profile_dir.join("config").join(name);
     let old = std::fs::read_to_string(&p).unwrap_or_default();
     let mut lines: Vec<String> = old
         .lines()

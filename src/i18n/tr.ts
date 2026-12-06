@@ -450,8 +450,8 @@ const trStrings = {
     empty: "Bu profilde aktarılacak mod veya paket yok.",
   },
   vientoShader: {
-    desc: "Viento'nun varsayılan shader'ı: gerçekçi ışık, gölge, su ve bulutlar. Tek tıkla Iris ile birlikte kurulur ve açılır.",
-    needLoader: "Shader için Fabric, Quilt veya NeoForge profili gerekir.",
+    desc: "Viento'nun varsayılan shader'ı: gerçekçi ışık, gölge, su ve bulutlar. Tek tıkla shader yükleyicisiyle (Iris, Forge'da Oculus) birlikte kurulur ve açılır.",
+    needLoader: "Vanilla oyun shader çalıştıramaz: Fabric, Quilt, NeoForge veya Forge profili kullan.",
     credit: "Temeli:",
     install: "Kur ve aç",
     installing: "Kuruluyor...",

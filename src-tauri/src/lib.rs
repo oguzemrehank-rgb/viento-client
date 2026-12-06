@@ -768,20 +768,30 @@ async fn viento_shader_status(state: State<'_, AppState>, profile_id: String) ->
     Ok(shaders::status(&dir))
 }
 
-/// Installs Iris (with Sodium) if missing, then Viento Shader (Photon, renamed) and turns it on.
+/// Installs a shader loader if missing (Iris; Oculus on Forge / old NeoForge, with Embeddium),
+/// then Viento Shader (Photon, renamed) and turns it on.
 #[tauri::command]
 async fn install_viento_shader(app: tauri::AppHandle, state: State<'_, AppState>, profile_id: String, activate: bool) -> AppResult<String> {
     let (p, dir) = profile_and_dir(&state, &profile_id).await?;
-    if !matches!(p.loader.as_str(), "fabric" | "quilt" | "neoforge") {
-        return Err(AppError::Other("shaders need Iris: use a Fabric, Quilt or NeoForge profile".into()));
+    if !matches!(p.loader.as_str(), "fabric" | "quilt" | "neoforge" | "forge") {
+        return Err(AppError::Other("shaders need a mod loader (Fabric, Quilt, NeoForge or Forge)".into()));
     }
-    let have_iris = modrinth::list_installed(&state.http, &dir, &p.mc_version, &p.loader, false)
+    // Iris = YL57xq9U, Oculus = GchcoXML
+    let have = modrinth::list_installed(&state.http, &dir, &p.mc_version, &p.loader, false)
         .await
         .unwrap_or_default()
         .into_iter()
-        .any(|f| f.project_id.as_deref() == Some("YL57xq9U"));
-    if !have_iris {
-        modrinth::install(&app, &state.http, &dir, "mod", &p.mc_version, &p.loader, "iris", None).await?;
+        .any(|f| matches!(f.project_id.as_deref(), Some("YL57xq9U") | Some("GchcoXML")));
+    if !have {
+        let mut chosen = None;
+        for id in ["iris", "oculus"] {
+            if modrinth::plan(&state.http, &dir, "mod", &p.mc_version, &p.loader, id).await.map(|x| x.compatible).unwrap_or(false) {
+                chosen = Some(id);
+                break;
+            }
+        }
+        let id = chosen.ok_or_else(|| AppError::Other(format!("no shader loader (Iris/Oculus) for {} {}", p.loader, p.mc_version)))?;
+        modrinth::install(&app, &state.http, &dir, "mod", &p.mc_version, &p.loader, id, None).await?;
     }
     shaders::install(&state.http, &dir, &p.mc_version, activate).await
 }
@@ -1454,6 +1464,13 @@ fn selftest_plan(app: tauri::AppHandle) {
             );
             let v = shaders::install(&state.http, &a, "1.21.4", true).await?;
             println!("viento shader from photon {v}: active={}", shaders::status(&a).active);
+            let c = root.join("c");
+            let iris_ok = modrinth::plan(&state.http, &c, "mod", "1.20.1", "forge", "iris").await?.compatible;
+            let oc = modrinth::plan(&state.http, &c, "mod", "1.20.1", "forge", "oculus").await?;
+            println!("forge 1.20.1: iris={iris_ok} oculus={} required={:?}", oc.compatible, oc.required.iter().map(|r| r.title.clone()).collect::<Vec<_>>());
+            modrinth::install(&app, &state.http, &c, "mod", "1.20.1", "forge", "oculus", None).await?;
+            shaders::install(&state.http, &c, "1.20.1", true).await?;
+            println!("forge viento shader: active={} oculus_cfg={}", shaders::status(&c).active, c.join("config").join("oculus.properties").exists());
             let p = modrinth::plan(&state.http, &a, "mod", "1.21.4", "vanilla", "mOgUt4GM").await?;
             println!("plan on vanilla: compatible={}", p.compatible);
             std::fs::create_dir_all(&b).ok();

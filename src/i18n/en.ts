@@ -450,8 +450,8 @@ export const en: Strings = {
     empty: "This profile has no mods or packs to transfer.",
   },
   vientoShader: {
-    desc: "Viento's default shader: realistic light, shadows, water and clouds. One click installs it with Iris and turns it on.",
-    needLoader: "Shaders need a Fabric, Quilt or NeoForge profile.",
+    desc: "Viento's default shader: realistic light, shadows, water and clouds. One click installs it with a shader loader (Iris, Oculus on Forge) and turns it on.",
+    needLoader: "Vanilla cannot run shaders: use a Fabric, Quilt, NeoForge or Forge profile.",
     credit: "Based on",
     install: "Install and enable",
     installing: "Installing...",

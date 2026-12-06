@@ -20,7 +20,7 @@ export function VientoShaderCard({ profileId, loader, onInstalled }: { profileId
   const [s, setS] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const supported = ["fabric", "quilt", "neoforge"].includes(loader);
+  const supported = ["fabric", "quilt", "neoforge", "forge"].includes(loader);
 
   const load = () => invoke<Status>("viento_shader_status", { profileId }).then(setS).catch(() => setS(null));
   useEffect(() => {
